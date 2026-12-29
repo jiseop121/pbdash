@@ -13,7 +13,6 @@
 
 ## 현재 상태
 - Track 1 완료: TUI / REPL / one-shot / script 모드 모두 동작
-- Track 2 미착수: `-ui` 플래그는 예약만 됨(즉시 실패 처리 중)
 
 ## 활성 불변 규칙
 - 버전: `v0.x.y`만 관리; `v1.0.0` 출시 없음
@@ -28,5 +27,4 @@
 - 의존성 개요: `docs/reference/dependencies/overview.md`
 - PocketBase SDK 상세: `docs/reference/dependencies/pocketbase-client.md`
 - CLI Track 1 명세: `docs/reference/specs/cli-core.md`
-- CLI Track 2 명세: `docs/reference/specs/ui-mode.md`
 - 릴리스 노트 템플릿(인간용): `docs/development/release-note-template.md`

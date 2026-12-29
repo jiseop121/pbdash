@@ -16,6 +16,14 @@ import (
 	"github.com/jiseop121/pbdash/internal/apperr"
 )
 
+func TestRemovedUICommand(t *testing.T) {
+	d := NewDispatcher(DispatcherConfig{DataDir: t.TempDir()})
+	_, err := d.RunLine(t.Context(), "ui")
+	if err == nil || !strings.Contains(err.Error(), "Unknown command") {
+		t.Fatalf("expected unknown command, got %v", err)
+	}
+}
+
 func TestAPICSVRequiresOut(t *testing.T) {
 	buf := bytes.NewBuffer(nil)
 	d := NewDispatcher(DispatcherConfig{Stdout: buf, Version: "test", DataDir: t.TempDir()})
@@ -143,10 +151,12 @@ func TestHelpIncludesCommandDescriptions(t *testing.T) {
 		"csv/markdown requires --out <path>.",
 		"pbdash                         Start full-screen TUI mode.",
 		"pbdash -repl                   Start legacy REPL mode.",
-		"pbdash -ui                     Reserved for the future web UI (currently under development).",
 		"TUI view requires a TTY terminal.",
 	}
 
+	if strings.Contains(out, "-ui") {
+		t.Fatal("help advertises a removed option")
+	}
 	for _, token := range required {
 		if !strings.Contains(out, token) {
 			t.Fatalf("help output missing token %q:\n%s", token, out)

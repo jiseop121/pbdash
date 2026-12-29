@@ -113,9 +113,6 @@ func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (outpu
 	if len(args) == 0 {
 		return output.Result{}, unexpected()
 	}
-	if args[0] == "ui" {
-		return output.Result{}, apperr.Invalid("Web UI is under development.", "")
-	}
 	key := commandKey(args)
 	for _, c := range commands {
 		if c.Path != key {

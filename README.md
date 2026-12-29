@@ -115,7 +115,6 @@ pbdash> api records --collection posts
 
 기존 `-c`, `-repl`, `pbdash <script-file>`, `help`, `version` 호출도 유지됩니다.
 일반 스크립트와 REPL은 오류가 나도 계속 실행하고 마지막 오류의 종료 코드를 반환합니다.
-예약된 웹 UI 옵션 `-ui`는 종료 코드 2를 반환합니다.
 
 ## 출력과 내보내기
 

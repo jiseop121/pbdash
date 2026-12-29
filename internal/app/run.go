@@ -53,8 +53,6 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	result := modeResult{}
 	mode := ResolveMode(cfg)
 	switch mode {
-	case ModeUIReserved:
-		result.err = apperr.Invalid("Web UI is under development.", "")
 	case ModeTUI:
 		result.err = runTUI(ctx, dispatcher)
 	case ModeOneShot:

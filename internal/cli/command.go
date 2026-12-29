@@ -176,7 +176,6 @@ Run modes:
   pbdash <script-file>           Execute commands from a script file.
   pbdash [--json] <command>      Run a direct command.
   pbdash --jsonl <script-file>   Emit one JSON object per command until failure.
-  pbdash -ui                     Reserved for the future web UI (currently under development).
 
 Core commands:
 `)

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestRunUIReserved(t *testing.T) {
+func TestRemovedUIOption(t *testing.T) {
 	stdin := bytes.NewBuffer(nil)
 	stdout := bytes.NewBuffer(nil)
 	stderr := bytes.NewBuffer(nil)
@@ -21,8 +21,8 @@ func TestRunUIReserved(t *testing.T) {
 	if stdout.Len() != 0 {
 		t.Fatalf("expected empty stdout")
 	}
-	if !strings.Contains(stderr.String(), "Error: Web UI is under development.") {
-		t.Fatalf("missing ui error message: %s", stderr.String())
+	if !strings.Contains(stderr.String(), "Error: Unknown option `-ui`.") {
+		t.Fatalf("expected unknown option: %s", stderr.String())
 	}
 }
 
