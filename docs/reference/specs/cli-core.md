@@ -121,3 +121,17 @@ CSV와 Markdown은 `--out`을 요구한다. 같은 디렉터리의 임시 파일
 - DB 정보 없이 해당 별칭의 계정만 남은 경우 같은 별칭으로 등록하거나 이름을 변경할 수 없다. 신뢰할 수 있는 동일 시점의 설정 파일과 키를 함께 복원한다.
 - 별칭 변경과 삭제 시 `config`가 계정과 저장 대상을 함께 갱신한다. 메모리의 세션은 파일 저장 성공 후 교체한다.
 - 기존 문자열 명령에서 `--`로 시작하는 리터럴 값을 허용한다. 명령에 선언된 옵션과 이름이 같은 값은 `--name=value` 형태로 구분한다. 중복 실행 옵션은 코드 2로 거절한다.
+
+### 자동화 도움말 읽기
+
+`--json help`의 옵션 목록은 JSON 실행에 맞춘다. `batch`가 참인 명령과 옵션만 JSONL에서 조합한다.
+`default`가 null이면 기본 인자를 추가하지 않는다. 불리언 기본값이 false이면 플래그를 생략한다.
+`--format.defaults`는 text, json, jsonl 순으로 각 모드의 기본값을 제공한다. JSON 계열에서 허용하는
+명시적 포맷은 csv와 markdown이며 둘 다 파일 경로가 필요하다.
+
+- `conflicts`는 동시에 지정할 수 없는 옵션 이름만 담는다. `requiredOneOf` 중 하나 이상을 지정한다.
+- `requiredWhen`은 조건 객체의 배열이다. 한 객체의 모든 조건이 맞으면 해당 옵션이 필수다.
+  `present`와 `absent`는 다른 옵션의 지정 여부다. `option`의 값이 `values` 중 하나이면 일치한다.
+- `state`는 현재 설정에 따라 달라진다. `no_session`은 세션 미선택, `no_default_database`는 세션과 저장된 DB 모두 없음,
+  `no_default_account_for_database`는 해당 DB에 적용 가능한 세션·저장 계정이 없음을 뜻한다.
+  `server_change_with_accounts`는 계정이 연결된 DB의 서버 변경을 뜻한다.

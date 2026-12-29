@@ -55,6 +55,9 @@ pbdash context save --db dev --superuser ops
 ### 자동화와 AI 에이전트
 
 `pbdash --json help`에서 명령별 옵션과 실행 조건을 확인할 수 있습니다.
+자동화에서는 기본값이 `null`인 옵션을 생략하세요. `--format`을 생략하면 JSON을 반환합니다.
+파일로 내보낼 때만 `csv` 또는 `markdown`과 `--out`을 지정하세요.
+[옵션 조건 해석 방법](docs/reference/specs/cli-core.md#자동화-도움말-읽기)에서 `requiredWhen`과 `conflicts` 규칙을 확인할 수 있습니다.
 아래 예시에서 `PB_PASSWORD_FILE`은 호출자가 준비한 비밀번호 파일 경로입니다.
 `--password-stdin`은 첫 줄의 앞뒤 공백을 보존합니다.
 
@@ -134,6 +137,8 @@ CSV·Markdown은 `--out`이 필요합니다. 파일을 완성한 뒤 교체하�
 
 홈별 잠금을 사용하므로 구버전과 같은 홈에서 동시에 실행하지 마세요.
 `config.pending`이 남으면 모든 프로세스를 종료하고 해당 홈을 보존하세요.
+DB·계정 파일이 비어 있거나 DB 없이 해당 별칭의 계정만 남은 경우에도 `config_recovery_required`로 중단합니다.
+기존 계정이 다른 서버로 전송되지 않도록 해당 별칭으로 재등록하거나 이름을 변경할 수 없습니다.
 같은 시점에 백업한 DB·계정·기본값과 키를 별도 홈에 복원하고 인증을 확인한 뒤 전환하세요.
 백업이 없으면 빈 홈에 다시 등록하세요. 표시 파일만 지워서 계속 사용하면 설정이 서로 맞지 않을 수 있습니다.
 

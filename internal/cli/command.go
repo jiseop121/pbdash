@@ -11,16 +11,27 @@ import (
 	"github.com/jiseop121/pbdash/internal/apperr"
 )
 
+// A condition is a conjunction. Any matching condition makes the option
+// required. State names denote preconditions that depend on local settings.
+type condition struct {
+	Option  string   `json:"option,omitempty"`
+	Values  []string `json:"values,omitempty"`
+	Present string   `json:"present,omitempty"`
+	Absent  string   `json:"absent,omitempty"`
+	State   string   `json:"state,omitempty"`
+}
+
 type option struct {
-	Name         string   `json:"name"`
-	Type         string   `json:"type"`
-	Required     bool     `json:"required"`
-	Default      any      `json:"default"`
-	Values       []string `json:"values,omitempty"`
-	Conflicts    []string `json:"conflicts,omitempty"`
-	RequiredWhen string   `json:"requiredWhen,omitempty"`
-	Repeatable   bool     `json:"repeatable"`
-	Batch        bool     `json:"batch"`
+	Name         string         `json:"name"`
+	Type         string         `json:"type"`
+	Required     bool           `json:"required"`
+	Default      any            `json:"default"`
+	Defaults     map[string]any `json:"defaults,omitempty"`
+	Values       []string       `json:"values,omitempty"`
+	Conflicts    []string       `json:"conflicts,omitempty"`
+	RequiredWhen []condition    `json:"requiredWhen,omitempty"`
+	Repeatable   bool           `json:"repeatable"`
+	Batch        bool           `json:"batch"`
 	label        string
 }
 
@@ -50,7 +61,7 @@ func page(name string) option {
 	return o
 }
 
-func catalog() []command {
+func catalog(machine bool) []command {
 	db := opt("db", "dbAlias", true)
 	alias := opt("alias", "dbAlias", true)
 	account := opt("alias", "superuserAlias", true)
@@ -65,21 +76,28 @@ func catalog() []command {
 	stdin := toggle("password-stdin")
 	stdin.Batch = false
 	requiredStdin := stdin
-	requiredStdin.RequiredWhen = "json or non-TTY"
+	requiredStdin.Required = machine
 	addStdin := stdin
-	addStdin.RequiredWhen = "no --password and (json or non-TTY)"
+	addStdin.RequiredWhen = []condition{{Absent: "--password"}}
 	addStdin.Conflicts = []string{"--password"}
 	collection := opt("collection", "collectionName", true)
 	view := opt("view", "auto|tui|table", false)
 	view.Default = "auto"
 	view.Values = []string{"auto", "tui", "table"}
-	view.Conflicts = []string{"tui with JSON or file export"}
+
 	format := opt("format", "table|csv|markdown", false)
 	format.Default = "table"
 	format.Values = []string{"table", "csv", "markdown"}
-	format.Conflicts = []string{"table with JSON or --out"}
+	format.Defaults = map[string]any{"text": "table", "json": nil, "jsonl": nil}
+	format.RequiredWhen = []condition{{Present: "--out"}}
+	if machine {
+		// Omission selects the JSON response. Only exports accept a format.
+		format.Default = nil
+		format.Values = []string{"csv", "markdown"}
+		view.Values = []string{"auto", "table"}
+	}
 	out := opt("out", "path", false)
-	out.RequiredWhen = "--format csv or markdown"
+	out.RequiredWhen = []condition{{Option: "--format", Values: []string{"csv", "markdown"}}}
 	fields := opt("fields", "field,...", false)
 	var commands []command
 	add := func(path, desc, kind string, options ...option) {
@@ -105,7 +123,7 @@ func catalog() []command {
 	add("db add", "Save a PocketBase base URL as a db alias.", "change", alias, url)
 	add("db list", "List saved db aliases.", "list")
 	reuse := toggle("reuse-credentials")
-	reuse.RequiredWhen = "changing the server of a database with accounts"
+	reuse.RequiredWhen = []condition{{Present: "--url", State: "server_change_with_accounts"}}
 	add("db update", "Rename a database or change its server.", "change", alias, opt("new-alias", "dbAlias", false), opt("url", "baseUrl", false), reuse)
 	add("db remove", "Remove a saved db alias.", "change", alias)
 	add("superuser add", "Save superuser credentials for a db alias.", "change", db, account, email, password, addStdin)
@@ -117,12 +135,12 @@ func catalog() []command {
 	optionalDB := db
 	optionalDB.Required = false
 	saveDB := optionalDB
-	saveDB.RequiredWhen = "--superuser or no session"
+	saveDB.RequiredWhen = []condition{{Present: "--superuser"}, {State: "no_session"}}
 	add("context save", "Save the session or explicit target as default.", "change", saveDB, su)
 	add("context clear", "Clear current session context.", "session")
 	add("context unsave", "Remove saved default context.", "change")
-	optionalDB.RequiredWhen = "no session or saved database"
-	su.RequiredWhen = "no session or saved account for the selected database"
+	optionalDB.RequiredWhen = []condition{{State: "no_default_database"}}
+	su.RequiredWhen = []condition{{State: "no_default_account_for_database"}}
 	api := func(path, desc, kind string, options ...option) {
 		args := append([]option{optionalDB, su}, options...)
 		add("api "+path, desc, kind, append(args, format, out)...)
@@ -136,7 +154,7 @@ func catalog() []command {
 	return commands
 }
 
-var commands = catalog()
+var commands = catalog(false)
 
 func DirectCommand(head string) bool {
 	for _, c := range commands {
@@ -222,7 +240,7 @@ func parseOptions(c command, args []string, batch, legacy bool) (options, error)
 			// signals a missing value unless supplied via --name=value.
 			raw := args[len(args)-len(fs.Args())-1]
 			name, _, _ := strings.Cut(strings.TrimLeft(value, "-"), "=")
-			known := fs.Lookup(name) != nil || name == "password-stdin"
+			known := fs.Lookup(name) != nil
 			double := strings.HasPrefix(value, "--")
 			flagValue := double && (!legacy || known || value == "--") || (!double && key != "sort" && strings.HasPrefix(value, "-") && known)
 			if flagValue && raw == value {
