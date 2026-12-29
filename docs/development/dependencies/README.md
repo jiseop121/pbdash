@@ -1,9 +1,9 @@
-# Dependencies Guide
+# 외부 의존성
 
 `pbdash`가 직접 사용하는 외부 의존성의 역할, 사용 맥락, 수정 시 확인 포인트.
 
 ## 읽는 순서
-- PocketBase 연동 수정 또는 인증/조회 흐름을 봐야 하면 `docs/reference/dependencies/pocketbase-client.md`를 먼저 본다
+- PocketBase 연동 수정 또는 인증/조회 흐름을 봐야 하면 [PocketBase 호환성](pocketbase-client.md)를 먼저 본다
 - 그 외 터미널 UI, REPL, 테스트 보조 라이브러리는 이 문서에서 개요를 확인한다
 
 ## 직접 사용하는 주요 의존성
@@ -19,7 +19,7 @@
 - 주의사항
   - 레이아웃/포커스 처리 변경은 키 입력 동작과 함께 깨지기 쉽다
   - `setupViews()`와 `handleKey()`는 항상 같이 검토한다
-  - `installFormArrowNavigation`, `installFormArrowNavigationWithClose`, `installSubmitCancelNavigation` 같은 모달 입력 규칙 헬퍼도 함께 확인한다
+  - `installFormArrowNavigationWithClose`, `installSubmitCancelNavigation` 같은 모달 입력 규칙 헬퍼도 함께 확인한다
   - 업그레이드 후에는 records TUI 관련 테스트를 먼저 확인한다
 
 ### `github.com/gdamore/tcell/v2`
@@ -78,5 +78,5 @@ Unix의 `Flock`과 Windows의 `LockFileEx`를 사용한다. 잠금 파일은 데
 1. `go test ./...`를 실행한다
 2. REPL 관련 의존성을 건드렸다면 `pbdash -repl` 기본 흐름을 확인한다
 3. TUI 관련 의존성을 건드렸다면 기본 TUI 진입과 키 입력 동작을 확인한다
-4. PocketBase SDK 관련 변경이라면 `docs/reference/dependencies/pocketbase-client.md` 기준으로 인증, collections 조회, records 조회를 확인한다
+4. PocketBase SDK 관련 변경이라면 [PocketBase 호환성](pocketbase-client.md) 기준으로 인증, collections 조회, records 조회를 확인한다
 5. 출력 형식이나 에러 메시지 계약이 바뀌지 않았는지 확인한다

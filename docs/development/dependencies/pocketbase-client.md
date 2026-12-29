@@ -1,6 +1,13 @@
-# pocketbase-client Guide
+# PocketBase 호환성과 SDK
 
-이 문서는 `github.com/mrchypark/pocketbase-client`를 이 프로젝트에서 어떻게 사용하는지 정리한 상세 문서다.
+[실서버 검증](../development-guide.md)에는 다음 버전을 사용한다. 인증 경로는 응답으로 판단한다.
+
+| 검증 버전 | 인증 경로 |
+| --- | --- |
+| 0.22.27 | 신형 인증 404 이후 `/api/admins/auth-with-password` |
+| 0.23.0, 0.36.6, 0.40.6 | `/api/collections/_superusers/auth-with-password` |
+
+연동 라이브러리는 `github.com/mrchypark/pocketbase-client`다. 서버 버전과 SDK 버전은 별도로 관리한다.
 
 ## 목적
 - PocketBase 연동 변경 시 가장 먼저 확인해야 하는 SDK 사용 지점을 모은다.

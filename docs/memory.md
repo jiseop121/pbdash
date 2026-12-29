@@ -1,30 +1,13 @@
-# Project Memory
+# 프로젝트 작업 안내
 
-## 프로젝트 정체성
-- `pbdash`: 여러 PocketBase 인스턴스를 별칭으로 관리하고 컬렉션/레코드를 읽기 전용 조회하는 로컬 CLI 도구
-- 기본 동작은 read-only; 명시적 요구 없이 쓰기 동작 추가/확장 금지
+[pbdash](specs/overview.md)는 여러 PocketBase 서버를 로컬 별칭으로 관리하는 읽기 전용 CLI다.
+서버에 대한 인증과 조회 외의 작업은 제품 범위에 포함되지 않는다.
 
-## 기술 스택
-- Go 1.25+, 진입점 `cmd/pbdash/main.go`
-- `internal/app`: 실행, 설정, 종료 코드
-- `internal/cli`: 명령 파싱, REPL, TUI, 출력 포맷
-- `internal/pocketbase`: PocketBase API 접근/조회
-- `internal/storage`: 로컬 저장소(db/superuser/context)
+- [사용법](specs/cli-core-implementation-spec.md)과 [자동화](specs/automation.md)에서 공개 동작을 확인한다.
+- [설정](specs/configuration.md)과 [내부 설계](specs/architecture.md)에서 파일, 세션, 오류 처리 경계를 확인한다.
+- [개발 가이드](development/development-guide.md)와 [의존성](development/dependencies/README.md)에서 검증 절차를 확인한다.
+- [릴리스 절차](development/release-guide.md)와 [릴리스 노트 양식](development/release-note-template.md)을 사용한다.
 
-## 현재 상태
-- Track 1 완료: TUI / REPL / one-shot / script 모드 모두 동작
-
-## 활성 불변 규칙
-- 버전: `v0.x.y`만 관리; `v1.0.0` 출시 없음
-- PR-first 워크플로우: main에 직접 push 금지; 항상 작업 브랜치 → PR
-- 릴리스: `make release-tag VERSION=x.y.z` → GoReleaser CI 자동 처리; `make release-brew` 사용 금지(deprecated)
-- `internal/app/run.go`의 `var Version = "dev"`는 수동 수정 금지(GoReleaser `-X` 플래그로 주입)
-- 패키지 경계 유지; 기능 변경과 무관한 정리 작업 혼재 금지
-
-## 문서 탐색
-- 개발 환경/테스트: `docs/reference/development/setup.md`
-- 릴리스 절차: `docs/reference/development/release.md`
-- 의존성 개요: `docs/reference/dependencies/overview.md`
-- PocketBase SDK 상세: `docs/reference/dependencies/pocketbase-client.md`
-- CLI Track 1 명세: `docs/reference/specs/cli-core.md`
-- 릴리스 노트 템플릿(인간용): `docs/development/release-note-template.md`
+작업 브랜치에서 변경하고 PR을 통해 반영한다. 버전은 `v0.x.y` 범위에서 관리한다.
+앱의 개발 버전 `dev`는 빌드할 때 GoReleaser가 실제 버전으로 바꾼다.
+과거 작업 기록인 `docs/tasks`의 파일명과 경로는 작성 당시 기준이다.

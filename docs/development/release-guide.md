@@ -1,4 +1,4 @@
-# Release Guide
+# 릴리스 가이드
 
 이 문서는 `pbdash` 유지보수자가 릴리스를 진행할 때 필요한 절차를 정리한다.
 
@@ -61,19 +61,21 @@ GoReleaser는 `GITHUB_TOKEN`으로 이 레포의 Release는 업로드하지만,
 ## 새 릴리스 절차
 
 ```bash
-# 1. main 브랜치가 clean 상태인지 확인
-git status --short
+# 1. CHANGELOG에 버전 항목을 반영하고 대상 PR을 병합한다.
+# 2. 최신 main과 깨끗한 작업 트리를 확인한다.
+git status -sb
+make release-check VERSION=x.y.z
 
-# 2. 태그 생성 및 푸시
+# 3. 검증한 main에서 태그를 생성하고 푸시한다.
 make release-tag VERSION=x.y.z
 ```
 
 태그가 푸시되면 `.github/workflows/release.yml`이 자동 실행된다.
 
-워크플로우 실행 순서:
+워크플로는 [배포 설정](../../.goreleaser.yaml)에 따라 실행한다.
 
 1. `go test ./...` — 실패 시 릴리스 전체 중단
-2. GoReleaser 빌드 — `darwin-arm64`, `darwin-amd64` 바이너리 빌드
+2. GoReleaser가 darwin과 linux의 arm64·amd64 바이너리를 빌드하고 SHA-256 목록을 만든다.
 3. GitHub Release 생성 및 아티팩트 업로드
 4. `jiseop121/homebrew-pbdash` 레포에 Formula 커밋
 
@@ -81,7 +83,7 @@ make release-tag VERSION=x.y.z
 # 3. GitHub Actions 완료 확인
 # https://github.com/jiseop121/pbdash/actions
 
-# 4. GitHub Release에 아티팩트 2개 확인
+# 4. GitHub Release에 압축 파일 4개와 체크섬 확인
 # https://github.com/jiseop121/pbdash/releases/tag/vx.y.z
 
 # 5. homebrew-pbdash 레포에 formula 커밋 확인
@@ -101,14 +103,14 @@ make release-dry-run
 ## Homebrew 설치
 
 ```bash
-brew tap jiseop121/pbdash
-brew install pbdash
+brew tap jiseop121/pbdash https://github.com/jiseop121/homebrew-pbdash
+brew install jiseop121/pbdash/pbdash
 pbdash -c "version"
 ```
 
 ## 릴리즈 노트 가이드
 
-기본값은 GitHub auto-generated release notes를 사용한다.
+기본값은 태그 워크플로의 GoReleaser가 생성한 릴리스 노트를 사용한다.
 
 - GoReleaser가 Release를 생성하거나 갱신한다.
 - 별도 수동 릴리즈 노트 작성이나 덮어쓰기는 사용자가 명시적으로 요청한 경우에만 한다.
@@ -130,6 +132,6 @@ pbdash -c "version"
 
 ## 확인 포인트
 
-- GitHub Release에 darwin 아티팩트 2개가 모두 올라갔는지 본다.
+- GitHub Release에 `pbdash-vx.y.z-{darwin,linux}-{amd64,arm64}.tar.gz` 4개와 `pbdash-vx.y.z-checksums.txt`가 있는지 본다.
 - `jiseop121/homebrew-pbdash` 레포에 Formula가 갱신됐는지 본다.
 - brew 설치 후 `pbdash -c "version"` 결과가 기대 버전인지 본다.
