@@ -21,7 +21,7 @@ builds:
 archives:
   - id: pbdash
     name_template: "pbdash-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
-    format: tar.gz
+    formats: [tar.gz]
 
 checksum:
   name_template: "pbdash-v{{ .Version }}-checksums.txt"
