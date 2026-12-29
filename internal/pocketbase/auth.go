@@ -9,6 +9,8 @@ import (
 	"time"
 
 	pbclient "github.com/mrchypark/pocketbase-client"
+
+	"github.com/jiseop121/pbdash/internal/alias"
 )
 
 // Target is a snapshot of one resolved account. Revision must change with
@@ -21,7 +23,7 @@ type Target struct {
 type aliases struct{ db, user string }
 
 func (t Target) aliases() aliases {
-	return aliases{strings.ToLower(t.DBAlias), strings.ToLower(t.SuperuserAlias)}
+	return aliases{alias.Key(t.DBAlias), alias.Key(t.SuperuserAlias)}
 }
 
 type session struct {

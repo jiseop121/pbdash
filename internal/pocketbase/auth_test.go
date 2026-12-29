@@ -444,3 +444,31 @@ func TestAuthenticatedGetStaysOnItsEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestUnicodeSessionKeysMatchAliasLookup(t *testing.T) {
+	var logins int
+	var tokens []string
+	c := testClient(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			logins++
+			return response(200, fmt.Sprintf(`{"token":"t%d"}`, logins)), nil
+		}
+		tokens = append(tokens, r.Header.Get("Authorization"))
+		return response(200, `{"items":[]}`), nil
+	})
+	fetch := func(db, account string) {
+		target := testTarget()
+		target.DBAlias, target.SuperuserAlias = db, account
+		_, err := c.Query(t.Context(), target, BuildCollectionsEndpoint(), nil, false)
+		require.NoError(t, err)
+	}
+	fetch("i", "Σ")
+	fetch("I", "ς")
+	fetch("İ", "Σ")
+	fetch("İ", "i")
+	fetch("İ", "İ")
+	c.Invalidate("İ", "I")
+	fetch("İ", "i")
+	fetch("İ", "İ")
+	assert.Equal(t, []string{"Bearer t1", "Bearer t1", "Bearer t2", "Bearer t3", "Bearer t4", "Bearer t5", "Bearer t4"}, tokens)
+}

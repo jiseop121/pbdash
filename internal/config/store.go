@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jiseop121/pbdash/internal/alias"
 )
 
 const (
@@ -177,7 +179,7 @@ func (tx *Tx) validEntries(file string) bool {
 	if file == dbFile {
 		seen := make(map[string]bool, len(tx.dbs))
 		for _, db := range tx.dbs {
-			alias := strings.ToLower(db.Alias)
+			alias := alias.Key(db.Alias)
 			if strings.TrimSpace(alias) == "" || seen[alias] || validateBaseURL(db.BaseURL) != nil {
 				return false
 			}
@@ -187,7 +189,7 @@ func (tx *Tx) validEntries(file string) bool {
 	}
 	seen := make(map[[2]string]bool, len(tx.users))
 	for _, user := range tx.users {
-		key := [2]string{strings.ToLower(user.DBAlias), strings.ToLower(user.Alias)}
+		key := [2]string{alias.Key(user.DBAlias), alias.Key(user.Alias)}
 		if strings.TrimSpace(key[0]) == "" || strings.TrimSpace(key[1]) == "" || seen[key] || (user.Password == "" && user.PasswordEnc == "") {
 			return false
 		}
