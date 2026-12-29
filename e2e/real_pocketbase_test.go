@@ -80,6 +80,20 @@ func TestPBDashRealPocketBaseSmoke(t *testing.T) {
 		require.NoError(t, json.Unmarshal(result.Data, &data))
 		require.Equal(t, &changed, data.Changed)
 	}
+	t.Run("distinct Unicode database and account aliases", func(t *testing.T) {
+		cli := isolated(t)
+		for _, db := range []string{"i", "İ"} {
+			for _, su := range []string{"i", "İ"} {
+				cli.json(t, 0, password+"\n", "setup", "--db", db, "--url", baseURL, "--superuser", su, "--email", email, "--password-stdin")
+			}
+		}
+		for _, db := range []string{"I", "İ"} {
+			for _, su := range []string{"I", "İ"} {
+				result := cli.json(t, 0, "", "api", "record", "--collection", "posts", "--id", firstID, "--fields", "title", "--db", db, "--superuser", su)
+				require.JSONEq(t, `{"title":"Alpha"}`, string(result.Data))
+			}
+		}
+	})
 	t.Run("read new setup with the previous binary", func(t *testing.T) {
 		baseline := os.Getenv("PBDASH_BASELINE_BIN")
 		if baseline == "" {
@@ -105,6 +119,10 @@ func TestPBDashRealPocketBaseSmoke(t *testing.T) {
 			before[name] = info
 		}
 		setup(t, cli, password, false)
+		db := cli.json(t, 0, "", "db", "update", "--alias", "local", "--url", baseURL)
+		assert.JSONEq(t, `{"db":"local","changed":false}`, string(db.Data))
+		user := cli.json(t, 0, password+"\n", "superuser", "update", "--db", "local", "--alias", "root", "--email", email, "--password-stdin")
+		assert.JSONEq(t, `{"db":"local","superuser":"root","changed":false}`, string(user.Data))
 		for name, info := range before {
 			after, err := os.Stat(filepath.Join(cli.home, name))
 			require.NoError(t, err)

@@ -62,6 +62,10 @@ func TestAutomationContracts(t *testing.T) {
 		gets.Add(1)
 		const row = `{"id":"unrequested-id","title":"visible","private":"unrequested-value"}`
 		switch r.URL.Path {
+		case "/a/api/collections":
+			http.Redirect(w, r, "/b/api/collections", http.StatusFound)
+		case "/b/api/collections":
+			fmt.Fprint(w, `{"items":[]}`)
 		case "/api/collections/posts/records":
 			fmt.Fprint(w, `{"items":[`+row+`]}`)
 		case "/api/collections/posts/records/r1":
@@ -120,6 +124,26 @@ func TestAutomationContracts(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "original", string(data))
 		require.FileExists(t, filepath.Join(home, "context.json"))
+	})
+	t.Run("unchanged updates keep the session", func(t *testing.T) {
+		setup(t, "dev", srv.URL, 0)
+		logins.Store(0)
+		gets.Store(0)
+		script := filepath.Join(dir, "repeat")
+		text := "api records --collection posts\ndb update --alias dev --url " + srv.URL + "\nsuperuser update --db dev --alias root --email bot@example.org\napi records --collection posts\n"
+		require.NoError(t, os.WriteFile(script, []byte(text), 0600))
+		out := run(t, 0, "--jsonl", script)
+		require.Equal(t, 2, strings.Count(out, `"changed":false`))
+		require.EqualValues(t, 1, logins.Load())
+		require.EqualValues(t, 2, gets.Load())
+	})
+	t.Run("credentialed GET cannot cross mounts", func(t *testing.T) {
+		setup(t, "tenant", srv.URL+"/a", 0)
+		logins.Store(0)
+		gets.Store(0)
+		run(t, 3, "--json", "api", "collections")
+		require.EqualValues(t, 1, logins.Load())
+		require.EqualValues(t, 1, gets.Load())
 	})
 	t.Run("auth redirect is terminal", func(t *testing.T) {
 		setup(t, "proxy", srv.URL+"/redirect", 0)
