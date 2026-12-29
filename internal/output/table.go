@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
@@ -117,17 +118,57 @@ func FormatValue(v any) string {
 	switch t := v.(type) {
 	case string:
 		return t
+	case json.Number:
+		if n, ok := legacyFloat(t); ok {
+			return strconv.FormatFloat(n, 'g', -1, 64)
+		}
+		return t.String()
 	case fmt.Stringer:
 		return t.String()
 	case float64, float32, int, int64, int32, uint, uint64, bool:
 		return fmt.Sprintf("%v", t)
 	default:
-		b, err := json.Marshal(t)
+		b, err := json.Marshal(textValue(t))
 		if err != nil {
 			return fmt.Sprintf("%v", t)
 		}
 		return string(b)
 	}
+}
+
+// Text formats historically used float64. Retain that notation in the
+// safe integer range, but never round large IDs or mutate the JSON result.
+func legacyFloat(n json.Number) (float64, bool) {
+	f, err := n.Float64()
+	return f, err == nil && f > -(1<<53) && f < 1<<53
+}
+
+func textValue(value any) any {
+	switch v := value.(type) {
+	case json.Number:
+		if n, ok := legacyFloat(v); ok {
+			return n
+		}
+	case []any:
+		if v == nil {
+			return nil
+		}
+		copy := make([]any, len(v))
+		for i, item := range v {
+			copy[i] = textValue(item)
+		}
+		return copy
+	case map[string]any:
+		if v == nil {
+			return nil
+		}
+		copy := make(map[string]any, len(v))
+		for k, item := range v {
+			copy[k] = textValue(item)
+		}
+		return copy
+	}
+	return value
 }
 
 func ValidateFormat(format string) (string, error) {

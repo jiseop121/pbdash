@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"testing"
 
@@ -79,6 +80,19 @@ func TestDispatcherRemoveDBAliasRemovesSuperusers(t *testing.T) {
 	assert.Empty(t, items)
 }
 
+func failAfterStaging(t *testing.T, d *Dispatcher) {
+	t.Helper()
+	d.update = func(ctx context.Context, change func(*config.Tx) error) error {
+		return d.store.Update(ctx, func(tx *config.Tx) error {
+			require.NoError(t, change(tx))
+			staged, _, err := tx.Context.Load()
+			require.NoError(t, err)
+			require.NotEqual(t, d.savedCtx, staged)
+			return errors.New("fail before commit")
+		})
+	}
+}
+
 func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	dataDir := t.TempDir()
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: dataDir})
@@ -91,7 +105,7 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
+	failAfterStaging(t, d)
 
 	_, err = d.updateDBAlias("dev", "prod", "https://pb.example.com")
 	require.Error(t, err)
@@ -119,7 +133,7 @@ func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
+	failAfterStaging(t, d)
 
 	_, err = d.updateSuperuser("dev", "root", "admin", "admin@example.com", "")
 	require.Error(t, err)
@@ -143,7 +157,7 @@ func TestDispatcherRemoveDBAliasRollsBackOnSavedContextClearFailure(t *testing.T
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
+	failAfterStaging(t, d)
 
 	err = d.removeDBAlias("dev")
 	require.Error(t, err)

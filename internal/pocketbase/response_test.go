@@ -96,3 +96,19 @@ func TestDotIDsStayInsideCollectionPath(t *testing.T) {
 	_, err := c.GetJSON(t.Context(), testTarget().BaseURL, "tok", BuildRecordEndpoint(".", ".."), nil)
 	require.NoError(t, err)
 }
+
+func TestMalformedListsAreNotPartialSuccess(t *testing.T) {
+	for _, body := range []string{`{"items":[{"id":"1"},null,{"id":"2"}]}`, `{"items":null,"totalItems":0}`, `{"records":{}}`, `{"items":false,"records":[]}`, `[{},1]`, `{"unexpected":true}`} {
+		t.Run(body, func(t *testing.T) {
+			c := testClient(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodPost {
+					return response(200, `{"token":"ok"}`), nil
+				}
+				return response(200, body), nil
+			})
+			res, err := c.Query(t.Context(), testTarget(), BuildRecordsEndpoint("posts"), nil, false)
+			require.Error(t, err)
+			assert.Empty(t, res.Rows)
+		})
+	}
+}

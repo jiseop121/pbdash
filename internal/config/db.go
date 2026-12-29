@@ -59,6 +59,11 @@ func (s *DBStore) Update(currentAlias, nextAlias, baseURL string) error {
 				return NewValidationError(fmt.Sprintf("db alias %q already exists", nextAlias))
 			}
 		}
+		if !strings.EqualFold(currentAlias, nextAlias) {
+			if err := tx.checkUnbound(nextAlias); err != nil {
+				return err
+			}
+		}
 		if target < 0 {
 			return NewValidationError(fmt.Sprintf("db alias %q was not found", currentAlias))
 		}
@@ -71,6 +76,11 @@ func (s *DBStore) List() (items []DB, err error) {
 	err = s.view(func(tx *Tx) error {
 		if err := tx.read(dbFile, &tx.dbs); err != nil {
 			return err
+		}
+		if len(tx.dbs) == 0 {
+			if err := tx.checkUnbound(""); err != nil {
+				return err
+			}
 		}
 		items = append([]DB{}, tx.dbs...)
 		return nil
@@ -101,12 +111,26 @@ func (s *DBStore) Find(alias string) (db DB, found bool, err error) {
 		for _, it := range tx.dbs {
 			if strings.EqualFold(it.Alias, alias) {
 				db, found = it, true
-				break
+				return nil
 			}
 		}
-		return nil
+		return tx.checkUnbound(alias)
 	})
 	return db, found, err
+}
+
+// A missing database must never silently inherit credentials left by
+// a partial restore. An empty alias checks a completely empty DB list.
+func (tx *Tx) checkUnbound(alias string) error {
+	if err := tx.read(userFile, &tx.users); err != nil {
+		return err
+	}
+	for _, user := range tx.users {
+		if alias == "" || strings.EqualFold(user.DBAlias, alias) {
+			return fmt.Errorf("%w: check %s and %s", ErrRecoveryRequired, dbFile, userFile)
+		}
+	}
+	return nil
 }
 
 func validateBaseURL(raw string) error {

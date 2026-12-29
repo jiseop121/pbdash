@@ -386,3 +386,23 @@ func TestRetrySucceedsWithRefreshedTokenAndReusesSession(t *testing.T) {
 	assert.Equal(t, 2, reads)
 	assert.Equal(t, []string{"Bearer t1", "Bearer t2", "Bearer t2"}, headers)
 }
+
+func TestAuthNeverFollowsSameOriginRedirects(t *testing.T) {
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			var calls []string
+			c := testClient(func(r *http.Request) (*http.Response, error) {
+				calls = append(calls, r.Method+" "+r.URL.Path)
+				if len(calls) > 1 {
+					return response(404, ""), nil
+				}
+				res := response(code, "")
+				res.Header = http.Header{"Location": {"/pb" + legacy}}
+				return res, nil
+			})
+			_, err := c.Query(t.Context(), testTarget(), BuildCollectionsEndpoint(), nil, false)
+			require.Error(t, err)
+			assert.Equal(t, []string{"POST /pb" + modern}, calls)
+		})
+	}
+}

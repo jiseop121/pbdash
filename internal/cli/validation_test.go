@@ -61,3 +61,24 @@ func TestParseEmptyQuotedValues(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"one", "", "two", ""}, args)
 }
+
+func TestLegacyLiteralFlagValues(t *testing.T) {
+	dir := t.TempDir()
+	d := NewDispatcher(DispatcherConfig{DataDir: dir, Stdout: &bytes.Buffer{}})
+	require.NoError(t, d.Execute(t.Context(), "db add --alias dev --url https://example.org"))
+	require.NoError(t, d.Execute(t.Context(), `superuser add --db dev --alias ops --email ops@example.org --password "--literal"`))
+	u, ok, err := d.suStore.Find("dev", "ops")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, "--literal", u.Password)
+	require.Equal(t, 2, apperr.ExitCode(d.Execute(t.Context(), "db remove --alias --alias")))
+}
+
+func TestUnchangedContextReportsNoChange(t *testing.T) {
+	d := NewDispatcher(DispatcherConfig{DataDir: t.TempDir(), Stdout: &bytes.Buffer{}})
+	for _, line := range []string{"context clear", "context unsave"} {
+		r, err := d.RunLine(t.Context(), line)
+		require.NoError(t, err)
+		require.Equal(t, map[string]any{"changed": false}, r.Data)
+	}
+}

@@ -53,7 +53,7 @@ func (tx *Tx) ChangeDB(alias, next, url string, reuse bool) (DB, error) {
 			return DB{}, err
 		}
 	}
-	return DB{Alias: next, BaseURL: url}, nil
+	return DB{Alias: next, BaseURL: url}, tx.retarget(Context{DBAlias: old.Alias}, next)
 }
 
 func (tx *Tx) ChangeAccount(db, alias, next, email, password string) (Superuser, error) {
@@ -70,7 +70,44 @@ func (tx *Tx) ChangeAccount(db, alias, next, email, password string) (Superuser,
 	if email == "" {
 		email = old.Email
 	}
-	return tx.SU.UpdateReturning(db, alias, next, email, password)
+	user, err := tx.SU.UpdateReturning(db, alias, next, email, password)
+	if err != nil {
+		return Superuser{}, err
+	}
+	return user, tx.retarget(Context{DBAlias: db, SuperuserAlias: alias}, next)
+}
+
+func (tx *Tx) RemoveDB(alias string) error {
+	if err := tx.DB.Remove(alias); err != nil {
+		return err
+	}
+	if err := tx.SU.RemoveByDB(alias); err != nil {
+		return err
+	}
+	return tx.retarget(Context{DBAlias: alias}, "")
+}
+
+func (tx *Tx) RemoveAccount(db, alias string) error {
+	if err := tx.SU.Remove(db, alias); err != nil {
+		return err
+	}
+	return tx.retarget(Context{DBAlias: db, SuperuserAlias: alias}, "")
+}
+
+func (tx *Tx) retarget(old Context, next string) error {
+	saved, _, err := tx.Context.Load()
+	if err != nil {
+		return err
+	}
+	tx.Session = Retarget(tx.Session, old, next)
+	updated := Retarget(saved, old, next)
+	if saved.DBAlias == updated.DBAlias && saved.SuperuserAlias == updated.SuperuserAlias {
+		return nil
+	}
+	if updated.DBAlias == "" {
+		return tx.Context.Clear()
+	}
+	return tx.Context.Save(updated)
 }
 
 // Select validates both aliases without accessing the credential key.

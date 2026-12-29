@@ -15,6 +15,7 @@ func TestParseRunConfigModesAndConflicts(t *testing.T) {
 		{name: "tui", args: []string{}, wantMode: ModeTUI},
 		{name: "repl", args: []string{"-repl"}, wantMode: ModeREPL},
 		{name: "one shot", args: []string{"-c", "version"}, wantMode: ModeOneShot},
+		{name: "duplicate command", args: []string{"-c", "version", "-c", "help"}, wantError: true},
 		{name: "one shot empty command text", args: []string{"-c", ""}, wantError: true},
 		{name: "script", args: []string{"script.txt"}, wantMode: ModeScript},
 		{name: "ui reserved", args: []string{"-ui"}, wantMode: ModeUIReserved},
