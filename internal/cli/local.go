@@ -78,7 +78,7 @@ func (d *Dispatcher) list(ctx context.Context, path string, o options, redact bo
 	} else if path == "context show" && len(rows) == 0 {
 		result.Text = "No context configured."
 	} else {
-		result.Text = output.RenderTable(cols, rows)
+		result.Text = output.RenderTable(cols, rows, nil)
 	}
 	return result, nil
 }

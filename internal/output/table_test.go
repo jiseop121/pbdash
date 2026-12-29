@@ -103,7 +103,22 @@ func TestTablePreservesSpacingAndPageSummary(t *testing.T) {
 	if got != want {
 		t.Fatalf("unexpected table: %q", got)
 	}
-	if got := RenderTable(nil, nil); got != "+--------+\n| RESULT |\n+--------+\n+--------+\n0 rows" {
+	if got := RenderTable(nil, nil, nil); got != "+--------+\n| RESULT |\n+--------+\n+--------+\n0 rows" {
 		t.Fatalf("unexpected empty table: %q", got)
+	}
+}
+
+func TestValidateOptionsPreservesFormatRules(t *testing.T) {
+	for _, tc := range []struct {
+		format, path, want string
+	}{
+		{"", "", "table"}, {" ", "", "table"}, {"TABLE", "", "table"},
+		{"CSV", "posts.csv", "csv"}, {"Markdown", "posts.md", "markdown"},
+		{"table", "posts.txt", ""}, {"markdown", " ", ""}, {"json", "", ""},
+	} {
+		got, err := ValidateOptions(tc.format, tc.path)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Errorf("ValidateOptions(%q, %q) = %q, %v", tc.format, tc.path, got, err)
+		}
 	}
 }
