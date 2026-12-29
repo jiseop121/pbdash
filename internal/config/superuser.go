@@ -137,11 +137,18 @@ func (tx *Tx) saveUsers(next []Superuser) error {
 		if err != nil {
 			return err
 		}
-		for _, it := range tx.users {
-			if it.PasswordEnc != "" {
-				if _, err := tx.store.decrypt(key, it.PasswordEnc); err != nil {
-					return fmt.Errorf("decrypt superuser password: %w", err)
-				}
+		for i, it := range tx.users {
+			if it.PasswordEnc == "" {
+				continue
+			}
+			plain, err := tx.store.decrypt(key, it.PasswordEnc)
+			if err != nil {
+				return fmt.Errorf("decrypt superuser password: %w", err)
+			}
+			// An in-place edit retains order. Reuse ciphertext when the
+			// supplied password matches, without another decryption.
+			if len(next) == len(tx.users) && next[i].Password != "" && next[i].Password == plain {
+				next[i].PasswordEnc = it.PasswordEnc
 			}
 		}
 		for i := range next {
@@ -154,6 +161,9 @@ func (tx *Tx) saveUsers(next []Superuser) error {
 			}
 			next[i].Password = ""
 		}
+	}
+	if slices.Equal(tx.users, next) {
+		return nil
 	}
 	tx.users = next
 	return tx.saveJSON(userFile, next)
@@ -214,6 +224,7 @@ func (s *SuperuserStore) UpdateReturning(dbAlias, currentAlias, nextAlias, email
 			return missingUser(dbAlias, currentAlias)
 		}
 		next := slices.Clone(tx.users)
+		user.DBAlias = next[target].DBAlias
 		if password == "" {
 			user.Password, user.PasswordEnc = next[target].Password, next[target].PasswordEnc
 		}

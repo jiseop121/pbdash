@@ -40,7 +40,9 @@ pbdash api collections
 pbdash api records --collection posts --fields id,title --page 1 --per-page 20
 ```
 
+URL에 포트를 지정할 때는 1~65535 범위를 사용하세요. 프록시를 쓰면 리디렉션 없이 접근할 수 있는 API 기본 주소를 지정하세요.
 기본 계정 별칭은 `root`입니다. 같은 설정을 반복해도 파일을 다시 쓰지 않습니다.
+`db update`와 `superuser update`도 저장할 내용이 같으면 JSON에 `changed: false`를 반환하고 기존 세션을 유지합니다.
 별칭이 기존 설정과 충돌하면 종료 코드 2를 반환합니다. 변경할 값만 지정해 수정하세요.
 
 ```bash

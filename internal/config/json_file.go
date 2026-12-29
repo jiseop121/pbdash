@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -47,9 +46,6 @@ func (tx *Tx) commit() error {
 	var names []string
 	staged := map[string]string{}
 	for name, data := range tx.changes {
-		if prev := tx.original[name]; bytes.Equal(prev, data) && (prev == nil) == (data == nil) {
-			continue
-		}
 		tmp, err := s.stage(name, data)
 		if err != nil {
 			return err

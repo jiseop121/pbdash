@@ -68,7 +68,11 @@ func (s *DBStore) Update(currentAlias, nextAlias, baseURL string) error {
 		if target < 0 {
 			return NewValidationError(fmt.Sprintf("db alias %q was not found", currentAlias))
 		}
-		tx.dbs[target] = DB{Alias: nextAlias, BaseURL: baseURL}
+		updated := DB{Alias: nextAlias, BaseURL: baseURL}
+		if updated == tx.dbs[target] {
+			return nil
+		}
+		tx.dbs[target] = updated
 		return tx.saveJSON(dbFile, tx.dbs)
 	})
 }

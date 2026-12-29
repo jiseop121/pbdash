@@ -358,3 +358,58 @@ func TestExportCannotReplaceConfigurationViaSymlink(t *testing.T) {
 	failure := machine(t, 2, "", "api", "collections", "--format", "csv", "--out", target)["error"].(map[string]any)
 	require.Equal(t, "invalid_output", failure["code"])
 }
+
+func TestRepeatedUpdatesPreserveFiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PBDASH_HOME", dir)
+	t.Setenv("PBDASH_SUPERUSER_KEY_B64", "")
+	machine(t, 0, "initial\n", "setup", "--db", "dev", "--url", "https://example.org", "--email", "a@example.org", "--password-stdin", "--default")
+	for _, tc := range []struct {
+		input   string
+		args    []string
+		changed bool
+	}{
+		{"", []string{"db", "update", "--alias", "dev", "--url", "https://example.org"}, false},
+		{"", []string{"db", "update", "--alias", "dev", "--new-alias", "dev"}, false},
+		{"", []string{"superuser", "update", "--db", "DEV", "--alias", "root", "--email", "a@example.org"}, false},
+		{"initial\n", []string{"superuser", "update", "--db", "dev", "--alias", "root", "--password-stdin"}, false},
+		{"new\n", []string{"superuser", "update", "--db", "dev", "--alias", "root", "--password-stdin"}, true},
+		{"new\n", []string{"superuser", "update", "--db", "dev", "--alias", "root", "--password-stdin"}, false},
+		{"", []string{"db", "update", "--alias", "dev", "--new-alias", "qa"}, true},
+		{"", []string{"superuser", "update", "--db", "qa", "--alias", "root", "--email", "b@example.org"}, true},
+	} {
+		before := map[string]os.FileInfo{}
+		for _, file := range []string{"dbs.json", "superusers.json", "superusers.key", "context.json"} {
+			path := filepath.Join(dir, file)
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			before[path] = info
+		}
+		result := machine(t, 0, tc.input, tc.args...)
+		require.Equal(t, tc.changed, result["data"].(map[string]any)["changed"], "%v", tc.args)
+		replaced := false
+		for path, old := range before {
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			replaced = replaced || !os.SameFile(old, info)
+		}
+		require.Equal(t, tc.changed, replaced, "%v", tc.args)
+	}
+}
+
+func TestInvalidPortHasNoSideEffects(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PBDASH_HOME", dir)
+	for _, args := range [][]string{
+		{"setup", "--db", "dev", "--url", "http://localhost:99999", "--email", "a@example.org", "--password-stdin", "--default"},
+		{"db", "add", "--alias", "dev", "--url", "http://localhost:65536"},
+		{"db", "update", "--alias", "dev", "--url", "http://localhost:0"},
+	} {
+		var diagnostics bytes.Buffer
+		require.Equal(t, 2, Run(t.Context(), append([]string{"--json"}, args...), failStream{}, io.Discard, &diagnostics))
+		require.Contains(t, diagnostics.String(), "65535")
+	}
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, files)
+}

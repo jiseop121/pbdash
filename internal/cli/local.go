@@ -206,16 +206,18 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 			session = config.Context{}
 			result.text = "Cleared session context."
 		case "context unsave":
-			result.changed = loadErr != nil || saved.DBAlias != ""
 			saved = config.Context{}
 			result.text = "Removed saved default context."
-			return tx.Context.Clear()
+			err = tx.Context.Clear()
+			result.changed = tx.Changed()
+			return err
 		default:
 			return unexpected()
 		}
 		if err != nil || old.DBAlias == "" {
 			return err
 		}
+		result.changed = tx.Changed()
 		session = tx.Session
 		saved, _, err = tx.Context.Load()
 		return err
@@ -224,7 +226,7 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 		return localChange{}, mapStoreError(err)
 	}
 	d.sessionCtx, d.savedCtx, d.hasSaved = session, saved, saved.DBAlias != ""
-	if old.DBAlias != "" {
+	if result.changed && old.DBAlias != "" {
 		d.pbClient.Invalidate(old.DBAlias, old.SuperuserAlias)
 	}
 	return result, nil
