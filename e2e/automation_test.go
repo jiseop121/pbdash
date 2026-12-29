@@ -21,7 +21,7 @@ import (
 // These cases need the real CLI process and a server that can deliberately
 // ignore fields, send malformed data or redirect authentication.
 func TestAutomationContracts(t *testing.T) {
-	bin := buildCLI(t)
+	bin := cliBinary(t)
 	dir := t.TempDir()
 	home := filepath.Join(dir, "home")
 	run := func(t *testing.T, code int, args ...string) string {
