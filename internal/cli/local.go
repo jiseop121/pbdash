@@ -106,14 +106,14 @@ type localChange struct {
 func (d *Dispatcher) change(ctx context.Context, path string, o options) (localChange, error) {
 	var old, saved config.Context
 	session := d.sessionCtx
-	var next string
 	db, alias := o["db"], o["alias"]
 	result := localChange{changed: true}
-	run := d.store.Update
+	run := d.update
 	if path == "context use" || path == "context clear" {
 		run = d.store.View
 	}
 	err := run(ctx, func(tx *config.Tx) error {
+		tx.Session = session
 		var loadErr error
 		saved, _, loadErr = tx.Context.Load()
 		if loadErr != nil {
@@ -132,14 +132,11 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 			result.text = fmt.Sprintf("Saved db alias %q.", alias)
 		case "db update":
 			result.db, err = tx.ChangeDB(alias, o["new-alias"], o["url"], o.has("reuse-credentials"))
-			old.DBAlias, next = alias, result.db.Alias
-			result.text = fmt.Sprintf("Updated db alias %q.", next)
+			old.DBAlias = alias
+			result.text = fmt.Sprintf("Updated db alias %q.", result.db.Alias)
 		case "db remove":
-			if err := tx.DB.Remove(alias); err != nil {
-				return err
-			}
-			err = tx.SU.RemoveByDB(alias)
 			old.DBAlias, result.db.Alias = alias, alias
+			err = tx.RemoveDB(alias)
 			result.text = fmt.Sprintf("Removed db alias %q.", alias)
 		case "superuser add", "superuser update", "superuser remove":
 			result.db.Alias = db
@@ -153,10 +150,9 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 				old = config.Context{DBAlias: db, SuperuserAlias: alias}
 				if path == "superuser update" {
 					result.user, err = tx.ChangeAccount(db, alias, o["new-alias"], o["email"], o["password"])
-					next = result.user.Alias
-					result.text = fmt.Sprintf("Updated superuser alias %q for db %q.", next, db)
+					result.text = fmt.Sprintf("Updated superuser alias %q for db %q.", result.user.Alias, db)
 				} else {
-					err = tx.SU.Remove(db, alias)
+					err = tx.RemoveAccount(db, alias)
 					result.user.Alias = alias
 					result.text = fmt.Sprintf("Removed superuser alias %q from db %q.", alias, db)
 				}
@@ -175,33 +171,36 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 			}
 			result.db.Alias, result.user.Alias = selected.DBAlias, selected.SuperuserAlias
 			if path == "context use" {
+				result.changed = selected != session
 				session = selected
 				result.text = formatContextMessage("Updated session context", session)
 			} else {
+				result.changed = loadErr != nil || saved.DBAlias != selected.DBAlias || saved.SuperuserAlias != selected.SuperuserAlias
 				saved = selected
 				result.text = formatContextMessage("Saved default context", saved)
-				return d.writeDefault(tx, saved)
+				if !result.changed {
+					return nil
+				}
+				return tx.Context.Save(saved)
 			}
 		case "context clear":
+			result.changed = session.DBAlias != ""
 			session = config.Context{}
 			result.text = "Cleared session context."
 		case "context unsave":
+			result.changed = loadErr != nil || saved.DBAlias != ""
 			saved = config.Context{}
 			result.text = "Removed saved default context."
-			return d.writeDefault(tx, saved)
+			return tx.Context.Clear()
 		default:
 			return unexpected()
 		}
 		if err != nil || old.DBAlias == "" {
 			return err
 		}
-		session = config.Retarget(session, old, next)
-		updated := config.Retarget(saved, old, next)
-		if updated.DBAlias == saved.DBAlias && updated.SuperuserAlias == saved.SuperuserAlias {
-			return nil
-		}
-		saved = updated
-		return d.writeDefault(tx, saved)
+		session = tx.Session
+		saved, _, err = tx.Context.Load()
+		return err
 	})
 	if err != nil {
 		return localChange{}, mapStoreError(err)
@@ -211,12 +210,6 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 		d.pbClient.Invalidate(old.DBAlias, old.SuperuserAlias)
 	}
 	return result, nil
-}
-func saveDefault(tx *config.Tx, selected config.Context) error {
-	if selected.DBAlias == "" {
-		return tx.Context.Clear()
-	}
-	return tx.Context.Save(selected)
 }
 
 func dbRows(items []config.DB) []map[string]any {

@@ -32,7 +32,7 @@ type Dispatcher struct {
 	dbStore                                  *config.DBStore
 	suStore                                  *config.SuperuserStore
 	pbClient                                 *pocketbase.Client
-	writeDefault                             func(*config.Tx, config.Context) error
+	update                                   func(context.Context, func(*config.Tx) error) error
 	sessionCtx, savedCtx                     commandContext
 	hasSaved, isREPL, isTTY, machine, script bool
 	navigatorRunner                          func(context.Context, navigatorRoute) error
@@ -45,7 +45,7 @@ func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
 		stdin: cfg.Stdin, stdout: cfg.Stdout, stderr: cfg.Stderr, version: cfg.Version,
 		machine: cfg.Machine, script: cfg.Script,
 		store: store, dbStore: store.Databases(), suStore: store.Accounts(),
-		writeDefault: saveDefault, pbClient: pocketbase.NewClient(),
+		update: store.Update, pbClient: pocketbase.NewClient(),
 	}
 	d.navigatorRunner = d.runNavigatorTUI
 	ctx := cfg.Context

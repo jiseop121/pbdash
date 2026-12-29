@@ -21,7 +21,7 @@ func mapStoreError(err error) error {
 	case errors.Is(err, config.ErrBusy):
 		return apperr.RuntimeErr("Configuration is busy.", "Retry after the current operation.", err).WithCode("config_busy").Temporary()
 	case errors.Is(err, config.ErrRecoveryRequired):
-		return apperr.RuntimeErr(err.Error(), "Restore a consistent backup before removing config.pending.", err).WithCode("config_recovery_required")
+		return apperr.RuntimeErr(err.Error(), "Restore matching configuration files from a trusted backup. Remove config.pending only after recovery.", err).WithCode("config_recovery_required")
 	case errors.Is(err, config.ErrSetupConflict):
 		return apperr.Invalid("Conflicting configuration.", "Use db update or superuser update.").WithCode("setup_conflict")
 	case errors.As(err, &validation):

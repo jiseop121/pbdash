@@ -55,6 +55,9 @@ type Tx struct {
 	SU      *SuperuserStore
 	Context *ContextStore
 
+	// Session is a working copy. Publish it only after Update succeeds.
+	Session Context
+
 	store    *Store
 	missing  bool
 	original map[string][]byte
@@ -145,16 +148,52 @@ func (tx *Tx) read(name string, dst any) error {
 		return err
 	}
 	tx.original[name] = data
-	if dst != nil && len(bytes.TrimSpace(data)) > 0 {
-		if err := json.Unmarshal(data, dst); err != nil {
-			if tx.invalid == nil {
-				tx.invalid = make(map[string]error)
-			}
-			tx.invalid[name] = fmt.Errorf("invalid %s: %w", name, err)
-			return tx.invalid[name]
+	if dst == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	raw := bytes.TrimSpace(data)
+	if name == contextFile && len(raw) == 0 {
+		return nil
+	}
+	err = json.Unmarshal(raw, dst)
+	if name == dbFile || name == userFile {
+		if err != nil || bytes.Equal(raw, []byte("null")) || !tx.validEntries(name) {
+			err = fmt.Errorf("%w: check %s", ErrRecoveryRequired, name)
 		}
 	}
+	if err != nil {
+		if tx.invalid == nil {
+			tx.invalid = make(map[string]error)
+		}
+		tx.invalid[name] = fmt.Errorf("invalid %s: %w", name, err)
+		return tx.invalid[name]
+	}
 	return nil
+}
+
+// Reject ambiguous aliases when decoding the snapshot, before selecting
+// credentials or replacing a file. Metadata checks never require a key.
+func (tx *Tx) validEntries(file string) bool {
+	if file == dbFile {
+		seen := make(map[string]bool, len(tx.dbs))
+		for _, db := range tx.dbs {
+			alias := strings.ToLower(db.Alias)
+			if strings.TrimSpace(alias) == "" || seen[alias] || validateBaseURL(db.BaseURL) != nil {
+				return false
+			}
+			seen[alias] = true
+		}
+		return true
+	}
+	seen := make(map[[2]string]bool, len(tx.users))
+	for _, user := range tx.users {
+		key := [2]string{strings.ToLower(user.DBAlias), strings.ToLower(user.Alias)}
+		if strings.TrimSpace(key[0]) == "" || strings.TrimSpace(key[1]) == "" || seen[key] || (user.Password == "" && user.PasswordEnc == "") {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
 }
 
 func (tx *Tx) saveJSON(name string, v any) error {
@@ -169,12 +208,15 @@ func (tx *Tx) saveJSON(name string, v any) error {
 // ReservedPath keeps exports from replacing a live lock or configuration file.
 // Compare directories by identity to cover paths through symlinked parents.
 func (s *Store) ReservedPath(path string) bool {
-	name := filepath.Base(path)
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
 	for _, file := range []string{dbFile, userFile, contextFile, keyFile, pendingFile, "config.lock", "history"} {
 		if !strings.EqualFold(name, file) {
 			continue
 		}
-		dir := filepath.Dir(path)
+		// Keep symlink/.. intact, as the OS will resolve it during rename.
 		home, homeErr := os.Stat(s.dir)
 		dest, destErr := os.Stat(dir)
 		if homeErr == nil && destErr == nil {

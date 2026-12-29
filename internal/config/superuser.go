@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"hash/maphash"
 	"slices"
@@ -27,18 +26,6 @@ func NewSuperuserStore(dir string) *SuperuserStore {
 	return &SuperuserStore{access{store: NewStore(dir)}}
 }
 
-func (tx *Tx) readUsers() error {
-	if err := tx.read(userFile, &tx.users); err != nil {
-		return err
-	}
-	for _, it := range tx.users {
-		if it.Password == "" && it.PasswordEnc == "" {
-			return errors.New("superuser has no usable credential")
-		}
-	}
-	return nil
-}
-
 func (s *SuperuserStore) ListByDB(dbAlias string) ([]Superuser, error) {
 	return s.list(dbAlias, true)
 }
@@ -50,7 +37,7 @@ func (s *SuperuserStore) List() ([]Superuser, error) {
 func (s *SuperuserStore) list(dbAlias string, filter bool) ([]Superuser, error) {
 	var items []Superuser
 	err := s.view(func(tx *Tx) error {
-		if err := tx.readUsers(); err != nil {
+		if err := tx.read(userFile, &tx.users); err != nil {
 			return err
 		}
 		items = make([]Superuser, 0, len(tx.users))
@@ -75,7 +62,7 @@ func (s *SuperuserStore) list(dbAlias string, filter bool) ([]Superuser, error) 
 }
 
 func (tx *Tx) lookup(db, alias string) (Superuser, bool, error) {
-	if err := tx.readUsers(); err != nil {
+	if err := tx.read(userFile, &tx.users); err != nil {
 		return Superuser{}, false, err
 	}
 	for _, it := range tx.users {
@@ -205,7 +192,7 @@ func (s *SuperuserStore) UpdateReturning(dbAlias, currentAlias, nextAlias, email
 	}
 	user := Superuser{DBAlias: dbAlias, Alias: nextAlias, Email: email, Password: password}
 	err := s.update(func(tx *Tx) error {
-		if err := tx.readUsers(); err != nil {
+		if err := tx.read(userFile, &tx.users); err != nil {
 			return err
 		}
 		target := -1
@@ -247,7 +234,7 @@ func (s *SuperuserStore) RemoveByDB(dbAlias string) error {
 
 func (s *SuperuserStore) remove(dbAlias, alias string, all bool) error {
 	return s.update(func(tx *Tx) error {
-		if err := tx.readUsers(); err != nil {
+		if err := tx.read(userFile, &tx.users); err != nil {
 			return err
 		}
 		next := slices.DeleteFunc(slices.Clone(tx.users), func(it Superuser) bool {
@@ -268,7 +255,7 @@ func (s *SuperuserStore) ReassignDBAlias(currentAlias, nextAlias string) error {
 		return NewValidationError("current db alias and next db alias are required")
 	}
 	return s.update(func(tx *Tx) error {
-		if err := tx.readUsers(); err != nil {
+		if err := tx.read(userFile, &tx.users); err != nil {
 			return err
 		}
 		next := slices.Clone(tx.users)
