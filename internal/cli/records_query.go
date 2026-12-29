@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"strconv"
+	"github.com/jiseop121/pbdash/internal/pocketbase"
 	"strings"
 )
 
@@ -15,23 +15,7 @@ type RecordsQueryState struct {
 }
 
 func (s RecordsQueryState) QueryParams() map[string]string {
-	query := map[string]string{}
-	if strings.TrimSpace(s.Sort) != "" {
-		query["sort"] = s.Sort
-	}
-	if strings.TrimSpace(s.Filter) != "" {
-		query["filter"] = s.Filter
-	}
-	if s.Page > 0 {
-		query["page"] = strconv.Itoa(s.Page)
-	}
-	if s.PerPage > 0 {
-		query["perPage"] = strconv.Itoa(s.PerPage)
-	}
-	if len(s.Fields) > 0 {
-		query["fields"] = strings.Join(s.Fields, ",")
-	}
-	return query
+	return pocketbase.RecordsParams(s.Page, s.PerPage, s.Sort, s.Filter, s.Fields)
 }
 
 func normalizeColumns(cols []string) []string {

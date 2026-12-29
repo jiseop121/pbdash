@@ -12,7 +12,16 @@ go test ./...
 
 ## 로컬 E2E (실제 PocketBase)
 
-임시 디렉터리/포트에서 PocketBase를 실제 실행 후 pbdash 핵심 흐름을 스모크 검증한다.
+임시 디렉터리와 포트에서 PocketBase를 실행한다. 테스트 준비 코드만 관리자와 일반 컬렉션 `posts` 및 고정 레코드를 만든다.
+pbdash가 보내는 요청은 인증 POST와 조회 GET으로 한정한다. 0.22.27은 `admin` 명령을 사용한다.
+
+다음 명령으로 신·구 인증 경계와 기본 버전, 검증 시점의 안정판을 각각 실행한다.
+
+```bash
+for v in 0.22.27 0.23.0 0.36.6 0.40.6; do
+  make e2e POCKETBASE_VERSION="$v" || break
+done
+```
 
 실행 커버리지: `version`, `help`, `db add/list/remove`, `superuser add/list/remove`, `api collections/collection/records/record`, `--format csv|markdown --out`, script 모드
 
