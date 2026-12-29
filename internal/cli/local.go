@@ -180,7 +180,7 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 			} else {
 				saved = selected
 				result.text = formatContextMessage("Saved default context", saved)
-				return tx.Context.Save(saved)
+				return d.writeDefault(tx, saved)
 			}
 		case "context clear":
 			session = config.Context{}
@@ -188,7 +188,7 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 		case "context unsave":
 			saved = config.Context{}
 			result.text = "Removed saved default context."
-			return tx.Context.Clear()
+			return d.writeDefault(tx, saved)
 		default:
 			return unexpected()
 		}
@@ -201,16 +201,7 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 			return nil
 		}
 		saved = updated
-		if saved.DBAlias == "" {
-			if d.clearSavedContext != nil {
-				return d.clearSavedContext()
-			}
-			return tx.Context.Clear()
-		}
-		if d.saveSavedContext != nil {
-			return d.saveSavedContext(saved)
-		}
-		return tx.Context.Save(saved)
+		return d.writeDefault(tx, saved)
 	})
 	if err != nil {
 		return localChange{}, mapStoreError(err)
@@ -221,6 +212,13 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 	}
 	return result, nil
 }
+func saveDefault(tx *config.Tx, selected config.Context) error {
+	if selected.DBAlias == "" {
+		return tx.Context.Clear()
+	}
+	return tx.Context.Save(selected)
+}
+
 func dbRows(items []config.DB) []map[string]any {
 	rows := make([]map[string]any, 0, len(items))
 	for _, item := range items {

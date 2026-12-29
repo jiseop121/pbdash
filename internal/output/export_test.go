@@ -2,12 +2,13 @@ package output
 
 import (
 	"errors"
-	"github.com/stretchr/testify/require"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type brokenWriter struct{}

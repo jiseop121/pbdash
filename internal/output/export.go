@@ -19,26 +19,40 @@ func export(path, format string, columns []string, rows []map[string]any) error 
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+
 	err = writeRows(file, format, columns, rows)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		err = os.Rename(file.Name(), path)
 	}
-	return os.Rename(file.Name(), path)
+	if err != nil {
+		_ = os.Remove(file.Name())
+	}
+	return err
 }
 
 func writeRows(w io.Writer, format string, columns []string, rows []map[string]any) error {
-	buf := bufio.NewWriter(w)
-	csvWriter := csv.NewWriter(buf)
-	write := csvWriter.Write
-	if format == "markdown" {
+	var write func([]string) error
+	var flush func() error
+	if format == "csv" {
+		out := csv.NewWriter(w)
+		write = out.Write
+		flush = func() error { out.Flush(); return out.Error() }
+	} else {
+		out := bufio.NewWriter(w)
 		write = func(cells []string) error {
-			_, err := buf.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+			for _, cell := range cells {
+				// bufio retains the first error and reports it on the final write.
+				out.WriteString("| ")
+				out.WriteString(cell)
+				out.WriteByte(' ')
+			}
+			_, err := out.WriteString("|\n")
 			return err
 		}
+		flush = out.Flush
 	}
 	if err := write(columns); err != nil {
 		return err
@@ -63,5 +77,5 @@ func writeRows(w io.Writer, format string, columns []string, rows []map[string]a
 			return err
 		}
 	}
-	return buf.Flush()
+	return flush()
 }

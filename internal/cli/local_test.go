@@ -91,14 +91,7 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	saveCalls := 0
-	d.saveSavedContext = func(ctx config.Context) error {
-		saveCalls++
-		if saveCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Save(ctx)
-	}
+	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
 
 	_, err = d.updateDBAlias("dev", "prod", "https://pb.example.com")
 	require.Error(t, err)
@@ -126,14 +119,7 @@ func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	saveCalls := 0
-	d.saveSavedContext = func(ctx config.Context) error {
-		saveCalls++
-		if saveCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Save(ctx)
-	}
+	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
 
 	_, err = d.updateSuperuser("dev", "root", "admin", "admin@example.com", "")
 	require.Error(t, err)
@@ -157,14 +143,7 @@ func TestDispatcherRemoveDBAliasRollsBackOnSavedContextClearFailure(t *testing.T
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	clearCalls := 0
-	d.clearSavedContext = func() error {
-		clearCalls++
-		if clearCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Clear()
-	}
+	d.writeDefault = func(*config.Tx, config.Context) error { return errors.New("boom") }
 
 	err = d.removeDBAlias("dev")
 	require.Error(t, err)

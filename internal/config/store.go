@@ -44,6 +44,10 @@ func NewStore(dir string) *Store {
 	}
 }
 
+// These views share the home and locking policy used by multi-file operations.
+func (s *Store) Databases() *DBStore       { return &DBStore{access{store: s}} }
+func (s *Store) Accounts() *SuperuserStore { return &SuperuserStore{access{store: s}} }
+
 // Tx is valid only in a View or Update callback. File contents are loaded
 // lazily under the lock, with original bytes retained for exact rollback.
 type Tx struct {

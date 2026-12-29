@@ -1,8 +1,9 @@
 package cli
 
 import (
-	"github.com/jiseop121/pbdash/internal/pocketbase"
 	"strings"
+
+	"github.com/jiseop121/pbdash/internal/pocketbase"
 )
 
 type RecordsQueryState struct {

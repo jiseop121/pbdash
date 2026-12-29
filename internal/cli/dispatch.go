@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
@@ -30,10 +31,8 @@ type Dispatcher struct {
 	store                                    *config.Store
 	dbStore                                  *config.DBStore
 	suStore                                  *config.SuperuserStore
-	ctxStore                                 *config.ContextStore
 	pbClient                                 *pocketbase.Client
-	saveSavedContext                         func(config.Context) error
-	clearSavedContext                        func() error
+	writeDefault                             func(*config.Tx, config.Context) error
 	sessionCtx, savedCtx                     commandContext
 	hasSaved, isREPL, isTTY, machine, script bool
 	navigatorRunner                          func(context.Context, navigatorRoute) error
@@ -41,12 +40,12 @@ type Dispatcher struct {
 }
 
 func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
+	store := config.NewStore(cfg.DataDir)
 	d := &Dispatcher{
 		stdin: cfg.Stdin, stdout: cfg.Stdout, stderr: cfg.Stderr, version: cfg.Version,
 		machine: cfg.Machine, script: cfg.Script,
-		store:   config.NewStore(cfg.DataDir),
-		dbStore: config.NewDBStore(cfg.DataDir), suStore: config.NewSuperuserStore(cfg.DataDir),
-		ctxStore: config.NewContextStore(cfg.DataDir), pbClient: pocketbase.NewClient(),
+		store: store, dbStore: store.Databases(), suStore: store.Accounts(),
+		writeDefault: saveDefault, pbClient: pocketbase.NewClient(),
 	}
 	d.navigatorRunner = d.runNavigatorTUI
 	ctx := cfg.Context
@@ -60,7 +59,7 @@ func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
 			saved, ok, err := tx.Context.Load()
 			d.savedCtx, d.hasSaved = saved, ok
 			if err != nil {
-				d.startupErrs = append(d.startupErrs, apperr.RuntimeErr(defaultWarning, fmt.Sprintf("Fix or remove %q, then retry.", filepath.Join(cfg.DataDir, "context.json")), err))
+				d.startupErrs = append(d.startupErrs, apperr.RuntimeErr(defaultWarning, fmt.Sprintf("Fix or remove %q, then retry.", filepath.Join(cfg.DataDir, "context.json")), err).WithCode("default_unreadable"))
 			}
 			return nil
 		})
@@ -119,13 +118,17 @@ func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (outpu
 	}
 	key := commandKey(args)
 	for _, c := range commands {
-		if c.Path != key || args[0] != strings.SplitN(c.Path, " ", 2)[0] {
+		if c.Path != key {
+			continue
+		}
+		parts := strings.Fields(c.Path)
+		if len(args) < len(parts) || !slices.Equal(args[:len(parts)], parts) {
 			continue
 		}
 		if (d.machine && d.script && !c.Batch) || direct && !c.Direct {
 			return output.Result{}, unexpected()
 		}
-		o, err := parseOptions(c, args[len(strings.Fields(c.Path)):], d.machine && d.script)
+		o, err := parseOptions(c, args[len(parts):], d.machine && d.script)
 		if err != nil {
 			return output.Result{}, err
 		}

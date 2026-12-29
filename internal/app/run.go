@@ -37,7 +37,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	for _, startupErr := range dispatcher.StartupErrors() {
 		writeError(cfg.Stderr, startupErr)
 		var failure *apperr.Error
-		if errors.As(startupErr, &failure) && failure.Code != "runtime" {
+		if errors.As(startupErr, &failure) && failure.Code != "default_unreadable" {
 			return MapErrorToExitCode(failure)
 		}
 	}

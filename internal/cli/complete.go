@@ -3,10 +3,10 @@ package cli
 import (
 	"context"
 	"slices"
-
-	"github.com/jiseop121/pbdash/internal/config"
 	"sort"
 	"strings"
+
+	"github.com/jiseop121/pbdash/internal/config"
 )
 
 var (
