@@ -119,6 +119,11 @@ func (c *Client) newSDKClient(baseURL string) *pbclient.Client {
 		if !strings.EqualFold(origin.Scheme, req.URL.Scheme) || !strings.EqualFold(origin.Host, req.URL.Host) {
 			return errors.New("cross-origin PocketBase redirect refused")
 		}
+		// A proxy can serve separate PocketBase instances on one host.
+		// Permit a trailing slash, but never forward a token to another path.
+		if strings.TrimSuffix(origin.EscapedPath(), "/") != strings.TrimSuffix(req.URL.EscapedPath(), "/") {
+			return errors.New("PocketBase endpoint redirect refused")
+		}
 		if len(via) >= 10 {
 			return errors.New("too many PocketBase redirects")
 		}

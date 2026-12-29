@@ -57,3 +57,8 @@ make pb-serve PB_HTTP=127.0.0.1:8090
 신규 CLI로 등록한 홈에서 프로세스가 종료된 뒤 구버전으로 별칭과 계정을 읽고 실제 인증과 레코드 단건 조회를 수행한다.
 이미 빌드한 기준 바이너리를 쓰려면 `PBDASH_BASELINE_BIN`과 `POCKETBASE_BIN`의 절대 경로를 지정하고
 `go test -tags=e2e -count=1 -v ./e2e`를 실행한다. 일반 E2E에서 기준 바이너리를 생략하면 롤백 검사는 건너뛴다.
+
+## PR 검증
+
+GitHub Actions의 `verify`가 PR에서 Go 포맷, `go vet ./...`, `go build ./...`, 레이스 검사와
+`scripts/test_compat.sh -v`를 실행한다. 실서버 검증에는 위의 PocketBase E2E 절차를 사용한다.

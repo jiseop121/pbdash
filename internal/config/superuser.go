@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jiseop121/pbdash/internal/alias"
 )
 
 type Superuser struct {
@@ -267,7 +269,7 @@ func (s *SuperuserStore) ReassignDBAlias(currentAlias, nextAlias string) error {
 				changed = true
 			}
 			if strings.EqualFold(next[i].DBAlias, nextAlias) {
-				key := strings.ToLower(it.Alias)
+				key := alias.Key(it.Alias)
 				if seen[key] {
 					return duplicateUser(nextAlias, it.Alias)
 				}

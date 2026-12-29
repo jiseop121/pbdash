@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,5 +59,45 @@ func TestRetarget(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, Retarget(current, tc.old, tc.next))
 		})
+	}
+}
+
+func TestUnicodeAliasRoundTrip(t *testing.T) {
+	t.Setenv(superuserKeyEnv, "")
+	store := NewStore(t.TempDir())
+	for _, name := range []string{"i", "İ"} {
+		db := DB{Alias: name, BaseURL: "https://example.org"}
+		for _, account := range []string{"i", "İ"} {
+			changed, err := setup(t, store, db, Superuser{Alias: account, Email: "bot@example.org", Password: "test"}, true)
+			require.NoError(t, err)
+			require.True(t, changed)
+		}
+	}
+	dbs, err := store.Databases().List()
+	require.NoError(t, err)
+	require.Len(t, dbs, 2)
+	require.NoError(t, store.Update(t.Context(), func(tx *Tx) error {
+		_, err := tx.ChangeDB("İ", "prod", "", false)
+		return err
+	}))
+	for _, name := range []string{"I", "prod"} {
+		users, err := store.Accounts().ListByDB(name)
+		require.NoError(t, err)
+		require.Len(t, users, 2)
+		user, ok, err := store.Accounts().Metadata(name, "İ")
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, "İ", user.Alias)
+	}
+}
+
+func TestDuplicateDetectionMatchesLookup(t *testing.T) {
+	for _, pair := range [][2]string{{"i", "İ"}, {"İ", "i"}, {"Σ", "ς"}, {"σ", "ς"}, {"S", "ſ"}, {"K", "K"}, {"DEV", "dev"}, {"개발", "개발"}} {
+		tx := Tx{dbs: []DB{{pair[0], "https://one.test"}, {pair[1], "https://two.test"}}, users: []Superuser{
+			{DBAlias: "dev", Alias: pair[0], Password: "test"}, {DBAlias: "DEV", Alias: pair[1], Password: "test"},
+		}}
+		for _, file := range []string{dbFile, userFile} {
+			assert.Equal(t, !strings.EqualFold(pair[0], pair[1]), tx.validEntries(file), "%s %q", file, pair)
+		}
 	}
 }

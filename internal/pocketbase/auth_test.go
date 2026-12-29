@@ -406,3 +406,69 @@ func TestAuthNeverFollowsSameOriginRedirects(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticatedGetStaysOnItsEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, location string
+		allowed        bool
+	}{
+		{"sibling mount", "/other/api/collections", false},
+		{"similar prefix", "/pb2/api/collections", false},
+		{"encoded traversal", "/pb/%2e%2e/other/api/collections", false},
+		{"different port", "https://example.test:8443/pb/api/collections", false},
+		{"trailing slash", "/pb/api/collections/", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			c := testClient(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodPost {
+					return response(200, `{"token":"only-for-pb"}`), nil
+				}
+				requests = append(requests, r.URL.EscapedPath())
+				assert.Equal(t, "Bearer only-for-pb", r.Header.Get("Authorization"))
+				if len(requests) == 1 {
+					res := response(http.StatusFound, "")
+					res.Header = http.Header{"Location": {tc.location}}
+					return res, nil
+				}
+				return response(200, `{"items":[]}`), nil
+			})
+			_, err := c.Query(t.Context(), testTarget(), BuildCollectionsEndpoint(), nil, false)
+			if tc.allowed {
+				require.NoError(t, err)
+				assert.Equal(t, []string{"/pb/api/collections", "/pb/api/collections/"}, requests)
+				return
+			}
+			assert.Error(t, err)
+			assert.Equal(t, []string{"/pb/api/collections"}, requests)
+		})
+	}
+}
+
+func TestUnicodeSessionKeysMatchAliasLookup(t *testing.T) {
+	var logins int
+	var tokens []string
+	c := testClient(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			logins++
+			return response(200, fmt.Sprintf(`{"token":"t%d"}`, logins)), nil
+		}
+		tokens = append(tokens, r.Header.Get("Authorization"))
+		return response(200, `{"items":[]}`), nil
+	})
+	fetch := func(db, account string) {
+		target := testTarget()
+		target.DBAlias, target.SuperuserAlias = db, account
+		_, err := c.Query(t.Context(), target, BuildCollectionsEndpoint(), nil, false)
+		require.NoError(t, err)
+	}
+	fetch("i", "Σ")
+	fetch("I", "ς")
+	fetch("İ", "Σ")
+	fetch("İ", "i")
+	fetch("İ", "İ")
+	c.Invalidate("İ", "I")
+	fetch("İ", "i")
+	fetch("İ", "İ")
+	assert.Equal(t, []string{"Bearer t1", "Bearer t1", "Bearer t2", "Bearer t3", "Bearer t4", "Bearer t5", "Bearer t4"}, tokens)
+}
