@@ -167,7 +167,7 @@ type options map[string]string
 
 func (o options) has(name string) bool { _, ok := o[name]; return ok }
 
-func parseOptions(c command, args []string, batch bool) (options, error) {
+func parseOptions(c command, args []string, batch, legacy bool) (options, error) {
 	fs := flag.NewFlagSet(c.Path, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	values := options{}
@@ -183,10 +183,14 @@ func parseOptions(c command, args []string, batch bool) (options, error) {
 				optionErr = apperr.Invalid("Unsupported option for this mode.", "")
 				return optionErr
 			}
-			// FlagSet consumes the following token even when it is another
-			// flag. Literal values beginning with -- require the --name=value form.
+			// A legacy string value may begin with --. A declared flag still
+			// signals a missing value unless supplied via --name=value.
 			raw := args[len(args)-len(fs.Args())-1]
-			if strings.HasPrefix(value, "--") && raw == value {
+			name, _, _ := strings.Cut(strings.TrimLeft(value, "-"), "=")
+			known := fs.Lookup(name) != nil || name == "password-stdin"
+			double := strings.HasPrefix(value, "--")
+			flagValue := double && (!legacy || known || value == "--") || (!double && key != "sort" && strings.HasPrefix(value, "-") && known)
+			if flagValue && raw == value {
 				optionErr = unexpected()
 				return optionErr
 			}

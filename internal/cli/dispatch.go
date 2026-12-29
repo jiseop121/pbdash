@@ -128,7 +128,7 @@ func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (outpu
 		if (d.machine && d.script && !c.Batch) || direct && !c.Direct {
 			return output.Result{}, unexpected()
 		}
-		o, err := parseOptions(c, args[len(parts):], d.machine && d.script)
+		o, err := parseOptions(c, args[len(parts):], d.machine && d.script, !direct && !d.machine)
 		if err != nil {
 			return output.Result{}, err
 		}

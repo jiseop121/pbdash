@@ -33,6 +33,16 @@ func ParseRunConfig(args []string, stdin io.Reader, stdout, stderr io.Writer) (R
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch arg {
+		case "-c", "-h", "--help", "help", "version", "--version":
+			if cfg.CommandText != "" {
+				return cfg, apperr.Invalid("Only one command may be specified.", "").WithCode("duplicate_option")
+			}
+		case "-ui", "-repl":
+			if (arg == "-ui" && cfg.UIEnabled) || (arg == "-repl" && cfg.REPLEnabled) {
+				return cfg, apperr.Invalid("Duplicate mode option.", "").WithCode("duplicate_option")
+			}
+		}
+		switch arg {
 		case "-ui":
 			cfg.UIEnabled = true
 		case "-repl":
@@ -49,9 +59,7 @@ func ParseRunConfig(args []string, stdin io.Reader, stdout, stderr io.Writer) (R
 		case "-h", "--help", "help":
 			cfg.CommandText = "help"
 		case "version", "--version":
-			if cfg.CommandText == "" {
-				cfg.CommandText = "version"
-			}
+			cfg.CommandText = "version"
 		default:
 			if len(arg) > 0 && arg[0] == '-' {
 				return cfg, apperr.Invalid("Unknown option `"+arg+"`.", "Run `pbdash -c \"help\"` to see available commands.")
