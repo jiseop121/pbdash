@@ -52,3 +52,8 @@ make pb-serve PB_HTTP=127.0.0.1:8090
 `PBDASH_BASE_REF`로 다른 로컬 Git 참조를 지정할 수 있다. 두 바이너리를 임시 경로에서 빌드한 뒤
 동일한 로컬 테스트 서버와 초기화한 설정 홈으로 종료 코드, stdout, stderr와 CSV·Markdown 바이트를 비교한다.
 도움말은 새 명령 추가를 허용하므로 제목만 비교한다. 기준 커밋까지의 Git 이력이 필요하다.
+
+`POCKETBASE_BIN=/absolute/path/to/pocketbase scripts/test_compat.sh -v`로 실서버 E2E와 롤백까지 검사한다.
+신규 CLI로 등록한 홈에서 프로세스가 종료된 뒤 구버전으로 별칭과 계정을 읽고 실제 인증과 레코드 단건 조회를 수행한다.
+이미 빌드한 기준 바이너리를 쓰려면 `PBDASH_BASELINE_BIN`과 `POCKETBASE_BIN`의 절대 경로를 지정하고
+`go test -tags=e2e -count=1 -v ./e2e`를 실행한다. 일반 E2E에서 기준 바이너리를 생략하면 롤백 검사는 건너뛴다.

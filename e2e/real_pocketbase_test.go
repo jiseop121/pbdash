@@ -80,6 +80,20 @@ func TestPBDashRealPocketBaseSmoke(t *testing.T) {
 		require.NoError(t, json.Unmarshal(result.Data, &data))
 		require.Equal(t, &changed, data.Changed)
 	}
+	t.Run("read new setup with the previous binary", func(t *testing.T) {
+		baseline := os.Getenv("PBDASH_BASELINE_BIN")
+		if baseline == "" {
+			t.Skip("set PBDASH_BASELINE_BIN or run scripts/test_compat.sh with POCKETBASE_BIN")
+		}
+		cli := isolated(t)
+		setup(t, cli, password, true)
+		old, err := filepath.Abs(baseline)
+		require.NoError(t, err)
+		cli.bin = old
+		require.Contains(t, cli.run(t, 0, "", "-c", "db list"), "local")
+		require.Contains(t, cli.run(t, 0, "", "-c", "superuser list --db local"), email)
+		require.Contains(t, cli.run(t, 0, "", "-c", "api record --collection posts --id "+firstID), "Alpha")
+	})
 	t.Run("setup and independent queries", func(t *testing.T) {
 		cli := isolated(t)
 		setup(t, cli, password, true)
