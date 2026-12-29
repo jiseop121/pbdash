@@ -1,0 +1,239 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jiseop121/pbdash/internal/apperr"
+)
+
+type option struct {
+	Name         string   `json:"name"`
+	Type         string   `json:"type"`
+	Required     bool     `json:"required"`
+	Default      any      `json:"default"`
+	Values       []string `json:"values,omitempty"`
+	Conflicts    []string `json:"conflicts,omitempty"`
+	RequiredWhen string   `json:"requiredWhen,omitempty"`
+	Repeatable   bool     `json:"repeatable"`
+	Batch        bool     `json:"batch"`
+	label        string
+}
+
+type command struct {
+	Path          string   `json:"path"`
+	Description   string   `json:"description"`
+	Options       []option `json:"options"`
+	Result        string   `json:"result"`
+	LocalMutation bool     `json:"localMutation"`
+	Direct        bool     `json:"direct"`
+	Batch         bool     `json:"batch"`
+	RequiredOneOf []string `json:"requiredOneOf,omitempty"`
+}
+
+func opt(name, label string, required bool) option {
+	return option{Name: "--" + name, label: label, Required: required, Type: "string", Batch: true}
+}
+func page(name string) option {
+	o := opt(name, "n", false)
+	o.Type = "positiveInteger"
+	return o
+}
+
+func catalog() []command {
+	db := opt("db", "dbAlias", true)
+	alias := opt("alias", "dbAlias", true)
+	account := opt("alias", "superuserAlias", true)
+	su := opt("superuser", "superuserAlias", false)
+	email := opt("email", "email", true)
+	url := opt("url", "baseUrl", true)
+	password := opt("password", "password", true)
+
+	password.Batch = false
+	collection := opt("collection", "collectionName", true)
+	view := opt("view", "auto|tui|table", false)
+	view.Default = "auto"
+	view.Values = []string{"auto", "tui", "table"}
+	view.Conflicts = []string{"tui with JSON or file export"}
+	format := opt("format", "table|csv|markdown", false)
+	format.Default = "table"
+	format.Values = []string{"table", "csv", "markdown"}
+	format.Conflicts = []string{"table with JSON or --out"}
+	out := opt("out", "path", false)
+	out.RequiredWhen = "--format csv or markdown"
+	var commands []command
+	add := func(path, desc, kind string, options ...option) {
+		if options == nil {
+			options = []option{}
+		}
+		c := command{Path: path, Description: desc, Options: options, Result: kind, Direct: true, Batch: true, LocalMutation: kind == "change"}
+		commands = append(commands, c)
+	}
+	add("version", "Print CLI version.", "object")
+	add("help", "Show available commands.", "object")
+	add("db add", "Save a PocketBase base URL as a db alias.", "change", alias, url)
+	add("db list", "List saved db aliases.", "list")
+	add("db remove", "Remove a saved db alias.", "change", alias)
+	add("superuser add", "Save superuser credentials for a db alias.", "change", db, account, email, password)
+	add("superuser list", "List superuser aliases for a db alias.", "list", db)
+	add("superuser remove", "Remove a saved superuser alias.", "change", db, account)
+	add("context show", "Show current session/saved target context.", "list")
+	add("context use", "Set active session target context.", "session", db, su)
+	optionalDB := db
+	optionalDB.Required = false
+	add("context save", "Save current session context as default.", "change")
+	add("context clear", "Clear current session context.", "session")
+	add("context unsave", "Remove saved default context.", "change")
+	optionalDB.RequiredWhen = "no session or saved database"
+	su.RequiredWhen = "no session or saved account for the selected database"
+	api := func(path, desc, kind string, options ...option) {
+		args := append([]option{optionalDB, su}, options...)
+		add("api "+path, desc, kind, append(args, format, out)...)
+	}
+	api("collections", "List collections from PocketBase.", "list")
+	api("collection", "Get one collection by name.", "object", opt("name", "collectionName", true))
+	api("records", "List records with paging, sort, and filter options.", "list", collection, page("page"), page("per-page"), opt("sort", "expr", false), opt("filter", "expr", false), view)
+	api("record", "Get one record by id.", "object", collection, opt("id", "recordId", true))
+	add("exit", "End the session or script.", "exit")
+	add("quit", "End the session or script.", "exit")
+	return commands
+}
+
+var commands = catalog()
+
+func DirectCommand(head string) bool {
+	for _, c := range commands {
+		if c.Direct && strings.SplitN(c.Path, " ", 2)[0] == head {
+			return true
+		}
+	}
+	return false
+}
+
+func helpText() string {
+	var b strings.Builder
+	b.WriteString(`pbdash command reference
+
+Run modes:
+  pbdash                         Start full-screen TUI mode.
+  pbdash -repl                   Start legacy REPL mode.
+  pbdash -c "<command>"          Run one command and exit.
+  pbdash <script-file>           Execute commands from a script file.
+  pbdash -ui                     Reserved for the future web UI (currently under development).
+
+Core commands:
+`)
+	for _, c := range commands {
+		switch c.Path {
+		case "db add":
+			b.WriteString("\nDB commands:\n")
+		case "superuser add":
+			b.WriteString("\nSuperuser commands:\n")
+		case "context show":
+			b.WriteString("\nContext commands:\n")
+		case "api collections":
+			b.WriteString("\nAPI commands (read-only GET):\n")
+		case "exit":
+			b.WriteString("\nSession commands:\n")
+		}
+		usage := c.Path
+		for _, o := range c.Options {
+			s := o.Name
+			if o.label != "" {
+				s += " <" + o.label + ">"
+			}
+			if !o.Required && o.Name != "--password" && !(strings.HasPrefix(c.Path, "api ") && (o.Name == "--db" || o.Name == "--superuser")) && !(c.Path == "superuser add" && o.Name == "--password-stdin") {
+				s = "[" + s + "]"
+			}
+			if o.Name == "--password-stdin" && c.Path == "superuser add" {
+				s = "| " + s
+			}
+			usage += " " + s
+		}
+		if len(usage) >= 32 {
+			usage += "\n  " + strings.Repeat(" ", 32)
+		}
+		fmt.Fprintf(&b, "  %-32s%s\n", usage, c.Description)
+	}
+	b.WriteString("\nOutput:\n  Default format is table.\n  csv/markdown requires --out <path>.\n  TUI view requires a TTY terminal.")
+	return b.String()
+}
+
+type options map[string]string
+
+func (o options) has(name string) bool { _, ok := o[name]; return ok }
+
+func parseOptions(c command, args []string, batch bool) (options, error) {
+	fs := flag.NewFlagSet(c.Path, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	values := options{}
+	var optionErr error
+	for _, o := range c.Options {
+		key := o.Name[2:]
+		record := func(value string) error {
+			if values.has(key) {
+				optionErr = apperr.Invalid("Duplicate option "+o.Name+".", "").WithCode("duplicate_option")
+				return optionErr
+			}
+			if batch && !o.Batch || (o.Type == "boolean" && value != "true") {
+				optionErr = apperr.Invalid("Unsupported option for this mode.", "")
+				return optionErr
+			}
+			// FlagSet consumes the following token even when it is another
+			// flag. Literal values beginning with -- require the --name=value form.
+			raw := args[len(args)-len(fs.Args())-1]
+			if strings.HasPrefix(value, "--") && raw == value {
+				optionErr = unexpected()
+				return optionErr
+			}
+			if key != "fields" && strings.TrimSpace(value) == "" && key != "sort" && key != "filter" {
+				optionErr = apperr.Invalid("Empty option "+o.Name+".", "")
+				return optionErr
+			}
+			if o.Type == "positiveInteger" {
+				n, err := strconv.Atoi(value)
+				if err != nil || n < 1 {
+					optionErr = apperr.Invalid(o.Name+" must be a positive integer.", "")
+					return optionErr
+				}
+			}
+			if len(o.Values) > 0 {
+				value = strings.ToLower(strings.TrimSpace(value))
+				if !slices.Contains(o.Values, value) {
+					optionErr = apperr.Invalid("Invalid "+o.Name+".", "Use "+strings.Join(o.Values, ", ")+".")
+					return optionErr
+				}
+			}
+			values[key] = value
+			return nil
+		}
+		if o.Type == "boolean" {
+			fs.BoolFunc(key, "", record)
+		} else {
+			fs.Func(key, "", record)
+		}
+	}
+	err := fs.Parse(args)
+	if optionErr != nil {
+		return nil, optionErr
+	}
+	if err != nil || fs.NArg() > 0 {
+		return nil, unexpected()
+	}
+	for _, o := range c.Options {
+		if o.Required && !values.has(o.Name[2:]) {
+			return nil, apperr.Invalid("Missing required option "+o.Name+".", "").WithCode("missing_option")
+		}
+	}
+	if len(c.RequiredOneOf) > 0 && !slices.ContainsFunc(c.RequiredOneOf, func(name string) bool { return values.has(name[2:]) }) {
+		return nil, apperr.Invalid("Supply at least one change.", "Use "+strings.Join(c.RequiredOneOf, ", ")+".")
+	}
+	return values, nil
+}
+func unexpected() error {
+	return apperr.Invalid("Unexpected argument.", "Run pbdash help.").WithCode("unexpected_argument")
+}

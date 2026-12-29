@@ -1,49 +1,117 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
-func readJSONFile(path string, v any) (bool, error) {
-	data, err := os.ReadFile(path)
+// A nil payload denotes deletion. Replacements use unique files on the same
+// filesystem, so neither a partial write nor a predictable temp path is visible.
+func (s *Store) stage(name string, data []byte) (string, error) {
+	if data == nil {
+		return "", nil
+	}
+	f, err := os.CreateTemp(s.dir, "."+name+".*")
 	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, err
+		return "", err
 	}
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return false, nil
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return false, err
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
 	}
-	return true, nil
+	return f.Name(), nil
 }
 
-func writeJSONFile(path string, v any) error {
-	// 0o700: 소유자만 접근 가능한 데이터 디렉토리
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+func (s *Store) replace(name, tmp string) error {
+	dst := filepath.Join(s.dir, name)
+	if tmp == "" {
+		return os.Remove(dst)
 	}
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	content := append(data, '\n')
+	return s.rename(tmp, dst)
+}
 
-	// 부분 쓰기를 방지하기 위해 임시 파일에 먼저 쓴 후 원자적으로 교체
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, content, 0o600); err != nil {
-		return err
+func (tx *Tx) commit() error {
+	if len(tx.changes) == 0 {
+		return nil
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("atomic write failed for %s: %w", path, err)
+	s := tx.store
+	var names []string
+	staged := map[string]string{}
+	for name, data := range tx.changes {
+		if prev := tx.original[name]; bytes.Equal(prev, data) && (prev == nil) == (data == nil) {
+			continue
+		}
+		tmp, err := s.stage(name, data)
+		if err != nil {
+			return err
+		}
+		if tmp != "" {
+			defer os.Remove(tmp)
+		}
+		staged[name] = tmp
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	marker := filepath.Join(s.dir, pendingFile)
+	if len(names) > 1 {
+		data, err := json.Marshal(names)
+		if err != nil {
+			return err
+		}
+		tmp, err := s.stage(pendingFile, data)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp)
+		if err := s.replace(pendingFile, tmp); err != nil {
+			return err
+		}
+	}
+	for i, name := range names {
+		if err := s.replace(name, staged[name]); err != nil {
+			if len(names) == 1 {
+				return err
+			}
+			return tx.rollback(names[:i], err)
+		}
+	}
+	if len(names) > 1 {
+		if err := os.Remove(marker); err != nil {
+			return tx.rollback(names, err)
+		}
 	}
 	return nil
+}
+
+func (tx *Tx) rollback(replaced []string, cause error) error {
+	s := tx.store
+	var failed []string
+	for _, name := range slices.Backward(replaced) {
+		tmp, err := s.stage(name, tx.original[name])
+		if err == nil {
+			err = s.replace(name, tmp)
+			if tmp != "" && err != nil {
+				os.Remove(tmp)
+			}
+		}
+		if err != nil {
+			failed = append(failed, name)
+		}
+	}
+	if len(failed) == 0 {
+		if err := os.Remove(filepath.Join(s.dir, pendingFile)); err == nil {
+			return cause
+		}
+		failed = append(failed, pendingFile)
+	}
+	return fmt.Errorf("%w: %s", ErrRecoveryRequired, strings.Join(failed, ", "))
 }

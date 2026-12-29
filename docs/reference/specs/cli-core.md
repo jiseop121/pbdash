@@ -189,3 +189,14 @@ internal/config/db.go, superuser.go
 ```
 
 읽기 순서 원칙: public entry → orchestrator → mode executors → command atoms → utility
+
+## 설정 저장 및 조회의 일관성
+
+- `internal/cli/command.go`가 명령과 옵션을 정의한다. 도움말과 자동완성이 이 목록을 공유한다.
+  중복 옵션과 남은 인자를 거부하고 빈 따옴표를 보존한다. 잘못된 명령은 저장이나 HTTP 요청을 시작하지 않는다.
+- `internal/config`에서 `config.lock` 공유·배타 잠금으로 설정을 읽거나 변경한다. 5초 안에 얻지 못하면 중단한다.
+  저장 실패 시 원본을 복원한다. 미완료 표시 `config.pending`이 남은 홈은 열지 않는다.
+  모든 프로세스를 종료하고 같은 시점의 설정과 키를 별도 홈에 복원한다. 백업이 없으면 새 홈에 다시 등록한다.
+- 계정 목록과 자동완성은 키를 읽지 않는다. 인증에 필요한 계정만 복호화한다. 계정 파일을 바꿀 때는 기존 암호문 전체를 검증한다.
+- `pocketbase.Client.Query`는 설정 잠금을 해제한 뒤 인증과 GET을 수행한다. 세션과 경로는 메모리에만 보관한다.
+- CSV와 Markdown은 같은 디렉터리의 임시 파일에 쓴 뒤 교체한다. 설정 파일을 내보내기 경로로 쓸 수 없다.

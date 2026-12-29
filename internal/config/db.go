@@ -3,7 +3,7 @@ package config
 import (
 	"fmt"
 	"net/url"
-	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -13,13 +13,9 @@ type DB struct {
 	BaseURL string `json:"baseUrl"`
 }
 
-type DBStore struct {
-	path string
-}
+type DBStore struct{ access }
 
-func NewDBStore(dataDir string) *DBStore {
-	return &DBStore{path: filepath.Join(dataDir, "dbs.json")}
-}
+func NewDBStore(dir string) *DBStore { return &DBStore{access{store: NewStore(dir)}} }
 
 func (s *DBStore) Add(alias, baseURL string) error {
 	if strings.TrimSpace(alias) == "" {
@@ -28,19 +24,15 @@ func (s *DBStore) Add(alias, baseURL string) error {
 	if err := validateBaseURL(baseURL); err != nil {
 		return err
 	}
-
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-	for _, it := range items {
-		if strings.EqualFold(it.Alias, alias) {
+	return s.update(func(tx *Tx) error {
+		if _, ok, err := tx.DB.Find(alias); err != nil {
+			return err
+		} else if ok {
 			return NewValidationError(fmt.Sprintf("db alias %q already exists", alias))
 		}
-	}
-
-	items = append(items, DB{Alias: alias, BaseURL: baseURL})
-	return s.writeAll(items)
+		tx.dbs = append(tx.dbs, DB{Alias: alias, BaseURL: baseURL})
+		return tx.saveJSON(dbFile, tx.dbs)
+	})
 }
 
 func (s *DBStore) Update(currentAlias, nextAlias, baseURL string) error {
@@ -53,93 +45,68 @@ func (s *DBStore) Update(currentAlias, nextAlias, baseURL string) error {
 	if err := validateBaseURL(baseURL); err != nil {
 		return err
 	}
-
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-
-	target := -1
-	for i, it := range items {
-		if strings.EqualFold(it.Alias, currentAlias) {
-			target = i
-			continue
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(dbFile, &tx.dbs); err != nil {
+			return err
 		}
-		if strings.EqualFold(it.Alias, nextAlias) {
-			return NewValidationError(fmt.Sprintf("db alias %q already exists", nextAlias))
+		target := -1
+		for i, it := range tx.dbs {
+			if strings.EqualFold(it.Alias, currentAlias) {
+				target = i
+				continue
+			}
+			if strings.EqualFold(it.Alias, nextAlias) {
+				return NewValidationError(fmt.Sprintf("db alias %q already exists", nextAlias))
+			}
 		}
-	}
-	if target < 0 {
-		return NewValidationError(fmt.Sprintf("db alias %q was not found", currentAlias))
-	}
-
-	items[target] = DB{Alias: nextAlias, BaseURL: baseURL}
-	return s.writeAll(items)
+		if target < 0 {
+			return NewValidationError(fmt.Sprintf("db alias %q was not found", currentAlias))
+		}
+		tx.dbs[target] = DB{Alias: nextAlias, BaseURL: baseURL}
+		return tx.saveJSON(dbFile, tx.dbs)
+	})
 }
 
-func (s *DBStore) List() ([]DB, error) {
-	items, err := s.readAll()
-	if err != nil {
-		return nil, err
-	}
-	sort.Slice(items, func(i, j int) bool {
-		return strings.ToLower(items[i].Alias) < strings.ToLower(items[j].Alias)
+func (s *DBStore) List() (items []DB, err error) {
+	err = s.view(func(tx *Tx) error {
+		if err := tx.read(dbFile, &tx.dbs); err != nil {
+			return err
+		}
+		items = append([]DB{}, tx.dbs...)
+		return nil
 	})
-	return items, nil
+	sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Alias) < strings.ToLower(items[j].Alias) })
+	return items, err
 }
 
 func (s *DBStore) Remove(alias string) error {
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-
-	filtered := make([]DB, 0, len(items))
-	removed := false
-	for _, it := range items {
-		if strings.EqualFold(it.Alias, alias) {
-			removed = true
-			continue
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(dbFile, &tx.dbs); err != nil {
+			return err
 		}
-		filtered = append(filtered, it)
-	}
-	if !removed {
-		return NewValidationError(fmt.Sprintf("db alias %q was not found", alias))
-	}
-
-	return s.writeAll(filtered)
-}
-
-func (s *DBStore) ReplaceAll(items []DB) error {
-	cloned := make([]DB, len(items))
-	copy(cloned, items)
-	return s.writeAll(cloned)
-}
-
-func (s *DBStore) Find(alias string) (DB, bool, error) {
-	items, err := s.readAll()
-	if err != nil {
-		return DB{}, false, err
-	}
-	for _, it := range items {
-		if strings.EqualFold(it.Alias, alias) {
-			return it, true, nil
+		n := len(tx.dbs)
+		tx.dbs = slices.DeleteFunc(tx.dbs, func(it DB) bool { return strings.EqualFold(it.Alias, alias) })
+		if len(tx.dbs) == n {
+			return NewValidationError(fmt.Sprintf("db alias %q was not found", alias))
 		}
-	}
-	return DB{}, false, nil
+		return tx.saveJSON(dbFile, tx.dbs)
+	})
 }
 
-func (s *DBStore) readAll() ([]DB, error) {
-	var items []DB
-	found, err := readJSONFile(s.path, &items)
-	if err != nil || !found {
-		return []DB{}, err
-	}
-	return items, nil
-}
-
-func (s *DBStore) writeAll(items []DB) error {
-	return writeJSONFile(s.path, items)
+func (s *DBStore) Find(alias string) (db DB, found bool, err error) {
+	err = s.view(func(tx *Tx) error {
+		if err := tx.read(dbFile, &tx.dbs); err != nil {
+			return err
+		}
+		for _, it := range tx.dbs {
+			if strings.EqualFold(it.Alias, alias) {
+				db, found = it, true
+				break
+			}
+		}
+		return nil
+	})
+	return db, found, err
 }
 
 func validateBaseURL(raw string) error {
@@ -154,4 +121,33 @@ func validateBaseURL(raw string) error {
 		return NewValidationError("db url must include host")
 	}
 	return nil
+}
+
+// ValidateURL applies the stricter rules for setup and new CLI entry points.
+// Legacy db add and TUI callers continue to use validateBaseURL.
+func ValidateURL(raw string) error {
+	if err := validateBaseURL(raw); err != nil {
+		return err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+		return NewValidationError("db url must include a valid host")
+	}
+	if u.User != nil || strings.ContainsAny(raw, "?#") {
+		return NewValidationError("db url cannot contain credentials, a query or a fragment")
+	}
+	return nil
+}
+
+func SameURL(a, b string) bool {
+	normalize := func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return raw
+		}
+		u.Scheme = strings.ToLower(u.Scheme)
+		u.Host = strings.ToLower(u.Host)
+		return strings.TrimRight(u.String(), "/")
+	}
+	return normalize(a) == normalize(b)
 }

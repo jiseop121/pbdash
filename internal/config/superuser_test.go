@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,4 +142,50 @@ func TestSuperuserStoreReassignDBAlias(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "prod", updated.DBAlias)
+}
+
+func TestUnrelatedCorruptCiphertextIntegration(t *testing.T) {
+	dir := seedUsers(t, 2)
+	path := filepath.Join(dir, userFile)
+	var users []Superuser
+	require.NoError(t, json.Unmarshal(fileBytes(t, dir, userFile), &users))
+	users[1].PasswordEnc = "broken"
+	data, err := json.Marshal(users)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data, 0600))
+	s := NewSuperuserStore(dir)
+	good, ok, err := s.Find("db", users[0].Alias)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "sample 0", good.Password)
+	_, _, err = s.Find("db", users[1].Alias)
+	require.Error(t, err)
+	require.Error(t, s.Remove("db", users[0].Alias))
+	require.Error(t, s.RemoveByDB("db"))
+	require.Error(t, s.Update("db", users[1].Alias, "renamed", "a@example.com", "replace"))
+	assert.Equal(t, data, fileBytes(t, dir, userFile))
+}
+
+func TestLegacyCredentialIntegration(t *testing.T) {
+	t.Setenv(superuserKeyEnv, "")
+	dir := t.TempDir()
+	path := filepath.Join(dir, userFile)
+	require.NoError(t, os.WriteFile(path, []byte(`[{"dbAlias":"db","alias":"root","email":"a@example.com","password":" pass " }]`), 0600))
+	s := NewSuperuserStore(dir)
+	users, err := s.List()
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	assert.Empty(t, users[0].Password)
+	assert.Empty(t, users[0].PasswordEnc)
+	found, ok, err := s.Find("db", "root")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, " pass ", found.Password)
+	require.NoFileExists(t, filepath.Join(dir, keyFile))
+	require.NoError(t, s.Update("db", "root", "other", "a@example.com", ""))
+	found, ok, err = s.Find("db", "other")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, " pass ", found.Password)
+	assert.NotContains(t, string(fileBytes(t, dir, userFile)), " pass ")
 }

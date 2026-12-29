@@ -94,20 +94,21 @@ func runReadlineREPL(ctx context.Context, cfg REPLConfig) error {
 	inFile := cfg.Stdin.(*os.File)
 	outFile := cfg.Stdout.(*os.File)
 	if strings.TrimSpace(cfg.HistoryFile) != "" {
-		if err := os.MkdirAll(filepath.Dir(cfg.HistoryFile), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(cfg.HistoryFile), 0o700); err != nil {
 			return err
 		}
 	}
 
 	rl, err := readline.NewEx(&readline.Config{
-		Prompt:          "pbdash> ",
-		Stdin:           inFile,
-		Stdout:          outFile,
-		Stderr:          outFile,
-		AutoComplete:    dynamicCompleter{fn: cfg.Complete},
-		HistoryFile:     cfg.HistoryFile,
-		InterruptPrompt: "^C",
-		EOFPrompt:       "",
+		Prompt:                 "pbdash> ",
+		Stdin:                  inFile,
+		Stdout:                 outFile,
+		Stderr:                 outFile,
+		AutoComplete:           dynamicCompleter{fn: cfg.Complete},
+		HistoryFile:            cfg.HistoryFile,
+		DisableAutoSaveHistory: true,
+		InterruptPrompt:        "^C",
+		EOFPrompt:              "",
 	})
 	if err != nil {
 		return err
@@ -143,6 +144,9 @@ func runReadlineREPL(ctx context.Context, cfg REPLConfig) error {
 			return nil
 		}
 
+		if safeForHistory(line) {
+			_ = rl.SaveHistory(line)
+		}
 		execErr := cfg.Execute(line)
 		if errors.Is(execErr, ErrExitRequested) {
 			return nil
@@ -195,4 +199,18 @@ func extractWordPrefix(line string) string {
 		return ""
 	}
 	return string(runes[idx+1:])
+}
+
+func safeForHistory(line string) bool {
+	args, err := ParseCommandLine(line)
+	if err != nil {
+		return false
+	}
+	for _, arg := range args {
+		name, _, _ := strings.Cut(arg, "=")
+		if strings.TrimLeft(name, "-") == "password" {
+			return false
+		}
+	}
+	return true
 }

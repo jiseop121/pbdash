@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestContextStoreSaveLoadAndClear(t *testing.T) {
@@ -63,4 +66,28 @@ func TestContextStoreLoadTreatsEmptyAsMissing(t *testing.T) {
 	if ok {
 		t.Fatalf("expected no saved context")
 	}
+}
+
+func TestContextRecoveryUsesOneSnapshotIntegration(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, contextFile), []byte("{"), 0600))
+	s := NewStore(dir)
+	reads := 0
+	s.readFile = func(path string) ([]byte, error) {
+		reads++
+		return os.ReadFile(path)
+	}
+	err := s.Update(t.Context(), func(tx *Tx) error {
+		for range 2 {
+			_, _, err := tx.Context.Load()
+			require.Error(t, err)
+		}
+		require.NoError(t, tx.Context.Save(Context{DBAlias: "dev"}))
+		saved, found, err := tx.Context.Load()
+		require.True(t, found)
+		assert.Equal(t, "dev", saved.DBAlias)
+		return err
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, reads)
 }
