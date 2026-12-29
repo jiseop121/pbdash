@@ -54,27 +54,28 @@ func RenderTable(columns []string, rows []map[string]any) string {
 		widths[i] = len(upper[i])
 	}
 
-	grid := make([][]string, len(rows))
-	for i, row := range rows {
-		grid[i] = make([]string, len(columns))
+	cells := make([]string, 0, len(rows)*len(columns))
+	for _, row := range rows {
 		for j, col := range columns {
 			cell := FormatValue(row[col])
-			grid[i][j] = cell
-			if len(cell) > widths[j] {
-				widths[j] = len(cell)
-			}
+			cells = append(cells, cell)
+			widths[j] = max(widths[j], len(cell))
 		}
 	}
 
-	var b strings.Builder
-	separator := func() {
-		b.WriteString("+")
-		for _, w := range widths {
-			b.WriteString(strings.Repeat("-", w+2))
-			b.WriteString("+")
-		}
-		b.WriteString("\n")
+	var border strings.Builder
+	border.WriteByte('+')
+	for _, w := range widths {
+		border.WriteString(strings.Repeat("-", w+2))
+		border.WriteByte('+')
 	}
+	border.WriteByte('\n')
+	separator := border.String()
+	footer := strconv.Itoa(len(rows)) + " rows"
+
+	var b strings.Builder
+	// The header, each row and all three separators have the same byte length.
+	b.Grow((len(rows)+4)*len(separator) + len(footer))
 	rowWriter := func(vals []string) {
 		b.WriteString("|")
 		for i, v := range vals {
@@ -86,14 +87,15 @@ func RenderTable(columns []string, rows []map[string]any) string {
 		b.WriteString("\n")
 	}
 
-	separator()
+	b.WriteString(separator)
 	rowWriter(upper)
-	separator()
-	for _, row := range grid {
-		rowWriter(row)
+	b.WriteString(separator)
+	for len(cells) > 0 {
+		rowWriter(cells[:len(columns)])
+		cells = cells[len(columns):]
 	}
-	separator()
-	b.WriteString(fmt.Sprintf("%d rows", len(rows)))
+	b.WriteString(separator)
+	b.WriteString(footer)
 	return b.String()
 }
 
@@ -111,7 +113,11 @@ func FormatValue(v any) string {
 		return t.String()
 	case fmt.Stringer:
 		return t.String()
-	case float64, float32, int, int64, int32, uint, uint64, bool:
+	case bool:
+		return strconv.FormatBool(t)
+	case int:
+		return strconv.Itoa(t)
+	case float64, float32, int64, int32, uint, uint64:
 		return fmt.Sprintf("%v", t)
 	default:
 		b, err := json.Marshal(textValue(t))

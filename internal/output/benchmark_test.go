@@ -1,9 +1,12 @@
 package output
 
 import (
+	"encoding/json"
 	"fmt"
-	"github.com/jiseop121/pbdash/internal/pocketbase"
+	"strconv"
 	"testing"
+
+	"github.com/jiseop121/pbdash/internal/pocketbase"
 )
 
 func BenchmarkOutput(b *testing.B) {
@@ -24,6 +27,22 @@ func BenchmarkOutput(b *testing.B) {
 					}
 				}
 			})
+		}
+	}
+}
+
+func BenchmarkRecordsPage(b *testing.B) {
+	rows := make([]map[string]any, 1000)
+	for i := range rows {
+		rows[i] = map[string]any{"id": strconv.Itoa(i), "title": "post", "active": true, "score": json.Number(strconv.Itoa(i))}
+	}
+	result := pocketbase.QueryResult{
+		Rows: rows,
+		Meta: &pocketbase.PageMeta{Page: 1, PerPage: len(rows), TotalItems: len(rows), TotalPages: 1},
+	}
+	for b.Loop() {
+		if _, err := Render("table", "", result); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
