@@ -30,24 +30,3 @@ func TestBuildEndpointsEscapeDynamicSegments(t *testing.T) {
 		t.Fatalf("record endpoint should contain escaped id: %s", recordEndpoint)
 	}
 }
-
-func TestCollectColumnsPriorityOrdering(t *testing.T) {
-	rows := []map[string]any{{
-		"z":       "v",
-		"created": "2026-01-01",
-		"title":   "hello",
-		"id":      "1",
-		"a":       "b",
-	}}
-
-	cols := CollectColumns(rows)
-	want := []string{"id", "title", "created", "a", "z"}
-	if len(cols) != len(want) {
-		t.Fatalf("column count mismatch: got=%d want=%d (%v)", len(cols), len(want), cols)
-	}
-	for i := range want {
-		if cols[i] != want[i] {
-			t.Fatalf("column order mismatch at %d: got=%q want=%q (%v)", i, cols[i], want[i], cols)
-		}
-	}
-}

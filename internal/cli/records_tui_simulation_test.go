@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 const (
@@ -27,7 +27,7 @@ type recordsSimulationHarness struct {
 type recordsSimulationConfig struct {
 	result        pocketbase.QueryResult
 	state         RecordsQueryState
-	session        pbSession
+	session       pbSession
 	totalItems    int
 	totalPages    int
 	detailVisible bool
@@ -41,8 +41,8 @@ func TestNavigatorTUISimulationRendersRecordsScreen(t *testing.T) {
 		}},
 		state: RecordsQueryState{Collection: "posts", Page: 1, PerPage: 20},
 		session: pbSession{
-			DB: storage.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
-			SU: storage.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
+			DB: config.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
+			SU: config.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
 		},
 		totalItems:    2,
 		totalPages:    1,
@@ -66,7 +66,7 @@ func TestNavigatorTUISimulationOpensSelectedRecordDetail(t *testing.T) {
 			PerPage:    20,
 			Fields:     []string{"id", "title"},
 		},
-		session:        pbSession{DB: storage.DB{Alias: "dev"}, SU: storage.Superuser{Alias: "root"}},
+		session:       pbSession{DB: config.DB{Alias: "dev"}, SU: config.Superuser{Alias: "root"}},
 		totalItems:    2,
 		totalPages:    1,
 		detailVisible: false,
@@ -94,7 +94,7 @@ func TestNavigatorTUISimulationCopiesRecordDetail(t *testing.T) {
 			PerPage:    20,
 			Fields:     []string{"id", "title"},
 		},
-		session:        pbSession{DB: storage.DB{Alias: "dev"}, SU: storage.Superuser{Alias: "root"}},
+		session:       pbSession{DB: config.DB{Alias: "dev"}, SU: config.Superuser{Alias: "root"}},
 		totalItems:    1,
 		totalPages:    1,
 		detailVisible: false,
@@ -112,7 +112,7 @@ func TestNavigatorTUISimulationHorizontalScrollsColumns(t *testing.T) {
 	h := newRecordsSimulationHarness(t, recordsSimulationConfig{
 		result:        queryResultWithColumns(visibleColumnWindow + 1),
 		state:         RecordsQueryState{Collection: "posts", Page: 1, PerPage: 20},
-		session:        pbSession{DB: storage.DB{Alias: "dev"}, SU: storage.Superuser{Alias: "root"}},
+		session:       pbSession{DB: config.DB{Alias: "dev"}, SU: config.Superuser{Alias: "root"}},
 		totalItems:    1,
 		totalPages:    1,
 		detailVisible: false,
@@ -263,8 +263,8 @@ func newSimulationNavigatorTUI(cfg recordsSimulationConfig, screen tcell.Simulat
 		detailView:    tview.NewTextView(),
 		helpView:      tview.NewTextView(),
 		screen:        screenRecords,
-		hasSession:     true,
-		session:        cfg.session,
+		hasSession:    true,
+		session:       cfg.session,
 		recordsState:  cfg.state,
 		result:        cfg.result,
 		totalItems:    cfg.totalItems,

@@ -181,10 +181,11 @@ type AppError struct {
 
 ```
 cmd/pbdash/main.go
-internal/app/run.go, config.go, errors.go, exit_code.go
-internal/cli/repl.go, script.go, dispatch.go, command_parser.go, formatters.go
+internal/app/run.go, mode.go, exit_code.go
+internal/cli/repl.go, script.go, dispatch.go, parse.go, complete.go
+internal/output/table.go
 internal/pocketbase/client.go, query.go
-internal/storage/db_store.go, superuser_store.go
+internal/config/db.go, superuser.go
 ```
 
 읽기 순서 원칙: public entry → orchestrator → mode executors → command atoms → utility

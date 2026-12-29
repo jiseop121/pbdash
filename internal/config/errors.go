@@ -1,4 +1,4 @@
-package storage
+package config
 
 type ValidationError struct {
 	Message string

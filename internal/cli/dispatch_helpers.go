@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 func newFlagSet(name string) *flag.FlagSet {
@@ -30,7 +30,7 @@ func mapStoreError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var validationErr *storage.ValidationError
+	var validationErr *config.ValidationError
 	if errors.As(err, &validationErr) {
 		return apperr.Invalid(validationErr.Message, "")
 	}

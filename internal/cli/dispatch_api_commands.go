@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jiseop121/pbdash/internal/output"
 	"strings"
 	"time"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 func (d *Dispatcher) execAPI(ctx context.Context, args []string) error {
@@ -40,7 +41,7 @@ func (d *Dispatcher) execAPICollections(ctx context.Context, args []string) erro
 	if err := fs.Parse(args); err != nil {
 		return invalidFlagError(err)
 	}
-	if _, err := validateOutputOptions(*format, *out); err != nil {
+	if _, err := output.ValidateOptions(*format, *out); err != nil {
 		return err
 	}
 	target, err := d.resolveSession(*dbAlias, *suAlias)
@@ -67,7 +68,7 @@ func (d *Dispatcher) execAPICollection(ctx context.Context, args []string) error
 	if *name == "" {
 		return apperr.Invalid("Missing required option `--name`.", "Example: api collection --name posts")
 	}
-	if _, err := validateOutputOptions(*format, *out); err != nil {
+	if _, err := output.ValidateOptions(*format, *out); err != nil {
 		return err
 	}
 	target, err := d.resolveSession(*dbAlias, *suAlias)
@@ -100,7 +101,7 @@ func (d *Dispatcher) execAPIRecords(ctx context.Context, args []string) error {
 		return apperr.Invalid("Missing required option `--collection`.", "Example: api records --collection posts")
 	}
 
-	normalizedFormat, err := validateOutputOptions(*format, *out)
+	normalizedFormat, err := output.ValidateOptions(*format, *out)
 	if err != nil {
 		return err
 	}
@@ -161,7 +162,7 @@ func (d *Dispatcher) execAPIRecord(ctx context.Context, args []string) error {
 	if *collection == "" || *recordID == "" {
 		return apperr.Invalid("Missing required options `--collection` and `--id`.", "Example: api record --collection posts --id rec123")
 	}
-	normalizedFormat, err := validateOutputOptions(*format, *out)
+	normalizedFormat, err := output.ValidateOptions(*format, *out)
 	if err != nil {
 		return err
 	}
@@ -210,8 +211,8 @@ func shouldUseRecordsTUI(view, format string, hasTTY bool) (bool, error) {
 }
 
 type pbSession struct {
-	DB storage.DB
-	SU storage.Superuser
+	DB config.DB
+	SU config.Superuser
 }
 
 func (d *Dispatcher) resolveSession(dbAlias, suAlias string) (pbSession, error) {
@@ -369,7 +370,7 @@ func (d *Dispatcher) clearAuthCache(target pbSession) {
 }
 
 func (d *Dispatcher) writeQueryResult(format, out string, result pocketbase.QueryResult) error {
-	text, err := RenderQueryResult(format, out, result)
+	text, err := output.RenderQueryResult(format, out, result)
 	if err != nil {
 		return err
 	}

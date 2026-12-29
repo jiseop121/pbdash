@@ -2,15 +2,16 @@ package cli
 
 import (
 	"fmt"
+	"github.com/jiseop121/pbdash/internal/output"
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
-	"github.com/jiseop121/pbdash/internal/storage"
+	"github.com/jiseop121/pbdash/internal/config"
 )
 
 type localConfigSnapshot struct {
-	dbs        []storage.DB
-	superusers []storage.Superuser
+	dbs        []config.DB
+	superusers []config.Superuser
 	sessionCtx commandContext
 	savedCtx   commandContext
 	hasSaved   bool
@@ -100,7 +101,7 @@ func (d *Dispatcher) execDBList(args []string) error {
 	if err != nil {
 		return mapStoreError(err)
 	}
-	_, _ = fmt.Fprintln(d.stdout, renderTable([]string{"db_alias", "base_url"}, dbRows(items)))
+	_, _ = fmt.Fprintln(d.stdout, output.RenderTable([]string{"db_alias", "base_url"}, dbRows(items)))
 	return nil
 }
 
@@ -156,7 +157,7 @@ func (d *Dispatcher) execSuperuserList(args []string) error {
 	if err != nil {
 		return mapStoreError(err)
 	}
-	_, _ = fmt.Fprintln(d.stdout, renderTable([]string{"db_alias", "superuser_alias", "email"}, superuserRows(items)))
+	_, _ = fmt.Fprintln(d.stdout, output.RenderTable([]string{"db_alias", "superuser_alias", "email"}, superuserRows(items)))
 	return nil
 }
 
@@ -189,7 +190,7 @@ func (d *Dispatcher) execContextShow(args []string) error {
 		return nil
 	}
 
-	_, _ = fmt.Fprintln(d.stdout, renderTable([]string{"source", "db_alias", "superuser_alias"}, rows))
+	_, _ = fmt.Fprintln(d.stdout, output.RenderTable([]string{"source", "db_alias", "superuser_alias"}, rows))
 	return nil
 }
 
@@ -248,15 +249,15 @@ func (d *Dispatcher) execContextUnsave(args []string) error {
 	return nil
 }
 
-func (d *Dispatcher) saveDBAlias(alias, baseURL string) (storage.DB, error) {
+func (d *Dispatcher) saveDBAlias(alias, baseURL string) (config.DB, error) {
 	if err := d.dbStore.Add(alias, baseURL); err != nil {
-		return storage.DB{}, mapStoreError(err)
+		return config.DB{}, mapStoreError(err)
 	}
 	return d.reloadDBAlias(alias, "Saved db alias could not be reloaded.")
 }
 
-func (d *Dispatcher) updateDBAlias(currentAlias, nextAlias, baseURL string) (storage.DB, error) {
-	var updated storage.DB
+func (d *Dispatcher) updateDBAlias(currentAlias, nextAlias, baseURL string) (config.DB, error) {
+	var updated config.DB
 	err := d.runWithLocalConfigRollback(func() error {
 		if err := d.dbStore.Update(currentAlias, nextAlias, baseURL); err != nil {
 			return mapStoreError(err)
@@ -274,7 +275,7 @@ func (d *Dispatcher) updateDBAlias(currentAlias, nextAlias, baseURL string) (sto
 		return nil
 	})
 	if err != nil {
-		return storage.DB{}, err
+		return config.DB{}, err
 	}
 	return updated, nil
 }
@@ -292,18 +293,18 @@ func (d *Dispatcher) removeDBAlias(alias string) error {
 	})
 }
 
-func (d *Dispatcher) saveSuperuser(dbAlias, alias, email, password string) (storage.Superuser, error) {
+func (d *Dispatcher) saveSuperuser(dbAlias, alias, email, password string) (config.Superuser, error) {
 	if err := d.requireDBAlias(dbAlias); err != nil {
-		return storage.Superuser{}, err
+		return config.Superuser{}, err
 	}
 	if err := d.suStore.Add(dbAlias, alias, email, password); err != nil {
-		return storage.Superuser{}, mapStoreError(err)
+		return config.Superuser{}, mapStoreError(err)
 	}
 	return d.reloadSuperuser(dbAlias, alias, "Saved superuser alias could not be reloaded.")
 }
 
-func (d *Dispatcher) updateSuperuser(dbAlias, currentAlias, nextAlias, email, password string) (storage.Superuser, error) {
-	var updated storage.Superuser
+func (d *Dispatcher) updateSuperuser(dbAlias, currentAlias, nextAlias, email, password string) (config.Superuser, error) {
+	var updated config.Superuser
 	err := d.runWithLocalConfigRollback(func() error {
 		if err := d.suStore.Update(dbAlias, currentAlias, nextAlias, email, password); err != nil {
 			return mapStoreError(err)
@@ -322,7 +323,7 @@ func (d *Dispatcher) updateSuperuser(dbAlias, currentAlias, nextAlias, email, pa
 		return nil
 	})
 	if err != nil {
-		return storage.Superuser{}, err
+		return config.Superuser{}, err
 	}
 	return updated, nil
 }
@@ -367,24 +368,24 @@ func (d *Dispatcher) requireDBAlias(dbAlias string) error {
 	return nil
 }
 
-func (d *Dispatcher) reloadDBAlias(alias, message string) (storage.DB, error) {
+func (d *Dispatcher) reloadDBAlias(alias, message string) (config.DB, error) {
 	db, found, err := d.dbStore.Find(alias)
 	if err != nil {
-		return storage.DB{}, mapStoreError(err)
+		return config.DB{}, mapStoreError(err)
 	}
 	if !found {
-		return storage.DB{}, apperr.RuntimeErr(message, "", nil)
+		return config.DB{}, apperr.RuntimeErr(message, "", nil)
 	}
 	return db, nil
 }
 
-func (d *Dispatcher) reloadSuperuser(dbAlias, alias, message string) (storage.Superuser, error) {
+func (d *Dispatcher) reloadSuperuser(dbAlias, alias, message string) (config.Superuser, error) {
 	su, found, err := d.suStore.Find(dbAlias, alias)
 	if err != nil {
-		return storage.Superuser{}, mapStoreError(err)
+		return config.Superuser{}, mapStoreError(err)
 	}
 	if !found {
-		return storage.Superuser{}, apperr.RuntimeErr(message, "", nil)
+		return config.Superuser{}, apperr.RuntimeErr(message, "", nil)
 	}
 	return su, nil
 }
@@ -401,7 +402,7 @@ func (d *Dispatcher) renameDBAliasReferences(currentAlias, nextAlias string) err
 }
 
 func (d *Dispatcher) persistSavedContext(ctx commandContext) error {
-	err := d.saveSavedContext(storage.Context{DBAlias: ctx.DBAlias, SuperuserAlias: ctx.SuperuserAlias})
+	err := d.saveSavedContext(config.Context{DBAlias: ctx.DBAlias, SuperuserAlias: ctx.SuperuserAlias})
 	if err != nil {
 		return mapStoreError(err)
 	}
@@ -518,7 +519,7 @@ func (d *Dispatcher) restoreLocalConfig(snapshot localConfigSnapshot) error {
 	d.hasSaved = snapshot.hasSaved
 	d.authCache = cloneAuthCache(snapshot.authCache)
 	if snapshot.hasSaved {
-		if err := d.saveSavedContext(storage.Context{
+		if err := d.saveSavedContext(config.Context{
 			DBAlias:        snapshot.savedCtx.DBAlias,
 			SuperuserAlias: snapshot.savedCtx.SuperuserAlias,
 		}); err != nil {
@@ -551,7 +552,7 @@ func cloneAuthCache(src map[authCacheKey]authCacheEntry) map[authCacheKey]authCa
 	return cloned
 }
 
-func dbRows(items []storage.DB) []map[string]any {
+func dbRows(items []config.DB) []map[string]any {
 	rows := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		rows = append(rows, map[string]any{
@@ -562,7 +563,7 @@ func dbRows(items []storage.DB) []map[string]any {
 	return rows
 }
 
-func superuserRows(items []storage.Superuser) []map[string]any {
+func superuserRows(items []config.Superuser) []map[string]any {
 	rows := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		rows = append(rows, map[string]any{

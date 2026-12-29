@@ -7,7 +7,7 @@ import (
 	"github.com/rivo/tview"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
-	"github.com/jiseop121/pbdash/internal/storage"
+	"github.com/jiseop121/pbdash/internal/config"
 )
 
 func (ui *navigatorTUI) openInputModal(title, label, current string, apply func(string) error) {
@@ -243,7 +243,7 @@ func (ui *navigatorTUI) openDBListModal() {
 	}
 }
 
-func (ui *navigatorTUI) openDBEditModal(item *storage.DB, onBack func()) {
+func (ui *navigatorTUI) openDBEditModal(item *config.DB, onBack func()) {
 	const pageName = "db-edit"
 	isNew := item == nil
 
@@ -422,7 +422,7 @@ func (ui *navigatorTUI) openSuperuserListModalForDB(initialDB string) {
 	ui.app.SetFocus(table)
 }
 
-func (ui *navigatorTUI) openSuperuserEditModal(dbAlias string, item *storage.Superuser, onBack func()) {
+func (ui *navigatorTUI) openSuperuserEditModal(dbAlias string, item *config.Superuser, onBack func()) {
 	const pageName = "superuser-edit"
 	isNew := item == nil
 
@@ -561,7 +561,6 @@ func (ui *navigatorTUI) showError(err error) {
 	ui.app.SetFocus(form)
 }
 
-
 func (ui *navigatorTUI) openConfirmModal(message string, onConfirm func(), onCancel func()) {
 	const pageName = "confirm"
 	form := tview.NewForm()
@@ -598,7 +597,6 @@ func (ui *navigatorTUI) dismissErrorModal() {
 	ui.focusMain()
 }
 
-
 func buildManagerTable(rows [][]string) *tview.Table {
 	table := tview.NewTable().SetSelectable(true, false)
 	table.SetBorderPadding(0, 0, 1, 1)
@@ -619,7 +617,7 @@ func buildManagerTable(rows [][]string) *tview.Table {
 	return table
 }
 
-func dbListRows(items []storage.DB) [][]string {
+func dbListRows(items []config.DB) [][]string {
 	rows := make([][]string, len(items))
 	for i, item := range items {
 		rows[i] = []string{item.Alias, item.BaseURL}
@@ -639,7 +637,6 @@ func center(width, height int, primitive tview.Primitive) tview.Primitive {
 	col.AddItem(nil, 0, 1, false)
 	return col
 }
-
 
 func installFormArrowNavigation(form *tview.Form) {
 	form.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
@@ -741,8 +738,7 @@ func isOpenDropDown(focused tview.Primitive) bool {
 	return ok && dropdown.IsOpen()
 }
 
-
-func dbAliasOptions(items []storage.DB) []string {
+func dbAliasOptions(items []config.DB) []string {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		out = append(out, item.Alias)
@@ -750,7 +746,7 @@ func dbAliasOptions(items []storage.DB) []string {
 	return out
 }
 
-func superuserAliasOptions(items []storage.Superuser) []string {
+func superuserAliasOptions(items []config.Superuser) []string {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		out = append(out, item.Alias)
@@ -758,7 +754,7 @@ func superuserAliasOptions(items []storage.Superuser) []string {
 	return out
 }
 
-func newSuperuserManagerState(dbs []storage.DB, currentDB string) superuserManagerState {
+func newSuperuserManagerState(dbs []config.DB, currentDB string) superuserManagerState {
 	if len(dbs) == 0 {
 		return superuserManagerState{}
 	}
@@ -794,25 +790,25 @@ func normalizeManagerSelection(value string) string {
 	return strings.TrimSpace(value)
 }
 
-func findDB(items []storage.DB, alias string) (storage.DB, bool) {
+func findDB(items []config.DB, alias string) (config.DB, bool) {
 	for _, item := range items {
 		if strings.EqualFold(item.Alias, alias) {
 			return item, true
 		}
 	}
-	return storage.DB{}, false
+	return config.DB{}, false
 }
 
-func findSuperuser(items []storage.Superuser, alias string) (storage.Superuser, bool) {
+func findSuperuser(items []config.Superuser, alias string) (config.Superuser, bool) {
 	for _, item := range items {
 		if strings.EqualFold(item.Alias, alias) {
 			return item, true
 		}
 	}
-	return storage.Superuser{}, false
+	return config.Superuser{}, false
 }
 
-func indexDBAlias(items []storage.DB, alias string) int {
+func indexDBAlias(items []config.DB, alias string) int {
 	for i, item := range items {
 		if strings.EqualFold(item.Alias, alias) {
 			return i
