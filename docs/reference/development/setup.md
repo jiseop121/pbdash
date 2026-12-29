@@ -43,3 +43,8 @@ make pb-serve PB_HTTP=127.0.0.1:8090
 `PBDASH_BASE_REF`로 다른 로컬 Git 참조를 지정할 수 있다. 두 바이너리를 임시 경로에서 빌드한 뒤
 동일한 로컬 테스트 서버와 초기화한 설정 홈으로 종료 코드, stdout, stderr와 CSV·Markdown 바이트를 비교한다.
 도움말은 새 명령 추가를 허용하므로 제목만 비교한다. 기준 커밋까지의 Git 이력이 필요하다.
+
+## PR 검증
+
+GitHub Actions의 `verify`가 PR에서 Go 포맷, `go vet ./...`, `go build ./...`, 레이스 검사와
+`scripts/test_compat.sh -v`를 실행한다. 실서버 검증에는 위의 PocketBase E2E 절차를 사용한다.
