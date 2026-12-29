@@ -110,6 +110,11 @@ func (c *Client) newSDKClient(baseURL string) *pbclient.Client {
 	// share the underlying transport so a token belongs to exactly one session.
 	httpClient := *c.httpClient
 	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// An auth redirect can replay the password or turn an unrelated
+		// endpoint's 404 into a second login attempt.
+		if via[0].Method == http.MethodPost {
+			return errors.New("PocketBase authentication redirect refused")
+		}
 		origin := via[0].URL
 		if !strings.EqualFold(origin.Scheme, req.URL.Scheme) || !strings.EqualFold(origin.Host, req.URL.Host) {
 			return errors.New("cross-origin PocketBase redirect refused")

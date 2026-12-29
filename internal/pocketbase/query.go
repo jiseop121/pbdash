@@ -44,7 +44,10 @@ func (c *Client) Query(ctx context.Context, target Target, endpoint string, para
 		if single {
 			result = ParseSingleResult(payload)
 		} else {
-			result = ParseItemsResult(payload)
+			result, err = ParseItemsResult(payload)
+			if err != nil {
+				return QueryResult{}, err
+			}
 		}
 		if fields, ok := params["fields"]; ok {
 			project(result.Rows, fields)
@@ -73,9 +76,20 @@ func RecordsParams(page, perPage int, sortBy, filter string, fields []string) ma
 	return params
 }
 
-func ParseItemsResult(payload map[string]any) QueryResult {
-	rows := extractRows(payload)
-	return QueryResult{Rows: rows, Meta: extractMeta(payload)}
+func ParseItemsResult(payload map[string]any) (QueryResult, error) {
+	raw, present := payload["items"]
+	if !present {
+		raw = payload["records"]
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return QueryResult{}, errors.New("invalid PocketBase list response")
+	}
+	rows, err := objectRows(items)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	return QueryResult{Rows: rows, Meta: extractMeta(payload)}, nil
 }
 
 func ParseSingleResult(payload map[string]any) QueryResult {
@@ -109,26 +123,16 @@ func escapeSegment(s string) string {
 	return url.PathEscape(s)
 }
 
-func extractRows(payload map[string]any) []map[string]any {
-	for _, key := range []string{"items", "records"} {
-		if items, ok := payload[key].([]any); ok {
-			return objectRows(items)
+func objectRows(items []any) ([]map[string]any, error) {
+	rows := make([]map[string]any, len(items))
+	for i, item := range items {
+		row, ok := item.(map[string]any)
+		if !ok || row == nil {
+			return nil, errors.New("invalid PocketBase list item")
 		}
+		rows[i] = row
 	}
-	if len(payload) == 0 {
-		return []map[string]any{}
-	}
-	return []map[string]any{payload}
-}
-
-func objectRows(items []any) []map[string]any {
-	rows := make([]map[string]any, 0, len(items))
-	for _, item := range items {
-		if row, ok := item.(map[string]any); ok {
-			rows = append(rows, row)
-		}
-	}
-	return rows
+	return rows, nil
 }
 
 func extractMeta(payload map[string]any) *PageMeta {
