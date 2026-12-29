@@ -78,5 +78,6 @@ func CollectionFields(collection map[string]any) []map[string]any {
 		fields = collection["schema"]
 	}
 	items, _ := fields.([]any)
-	return objectRows(items)
+	rows, _ := objectRows(items) // Optional metadata cannot invalidate the raw collection.
+	return rows
 }
