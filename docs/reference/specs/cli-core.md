@@ -2,6 +2,8 @@
 
 Track 1 `pbdash` CLI 구현의 단일 기준 문서.
 
+향후 변경 제안과 호환성 검증 기준은 [pbdash 전면 개편 설계안](pbdash-redesign.md)에서 다룬다.
+
 ## 1) Intent
 
 Track 1 범위에서 `pbdash`의 성공 경로(TUI / REPL / one-shot / script)를 한 번에 읽히게 구현하고, 실패를 일관된 오류 형식과 종료 코드(`0/1/2/3`)로 고정한다.
