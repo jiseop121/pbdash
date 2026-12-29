@@ -10,28 +10,6 @@ import (
 	"github.com/jiseop121/pbdash/internal/config"
 )
 
-func (ui *navigatorTUI) openInputModal(title, label, current string, apply func(string) error) {
-	form := tview.NewForm()
-	form.AddInputField(label, current, 0, nil, nil)
-	form.AddButton("Apply", func() {
-		value := form.GetFormItem(0).(*tview.InputField).GetText()
-		ui.closeModal("input")
-		if err := apply(value); err != nil {
-			ui.showError(err)
-		}
-	})
-	form.AddButton("Cancel", func() {
-		ui.closeModal("input")
-	})
-	form.SetBorder(true).SetTitle(" " + title + " ")
-	form.SetButtonsAlign(tview.AlignRight)
-	installFormArrowNavigation(form)
-
-	modal := center(60, 9, form)
-	ui.pages.AddPage("input", modal, true, true)
-	ui.app.SetFocus(form)
-}
-
 func (ui *navigatorTUI) openSubmitCancelInputModal(title, label, current, placeholder string, apply func(string) error) {
 	form := tview.NewForm()
 	form.AddInputField(label, current, 0, nil, nil)
@@ -638,12 +616,6 @@ func center(width, height int, primitive tview.Primitive) tview.Primitive {
 	return col
 }
 
-func installFormArrowNavigation(form *tview.Form) {
-	form.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		return remapFormArrowNavigation(currentFormPrimitive(form), event)
-	})
-}
-
 func installFormArrowNavigationWithClose(form *tview.Form, onClose func()) {
 	form.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event != nil && event.Key() == tcell.KeyEsc {
@@ -739,14 +711,6 @@ func isOpenDropDown(focused tview.Primitive) bool {
 }
 
 func dbAliasOptions(items []config.DB) []string {
-	out := make([]string, 0, len(items))
-	for _, item := range items {
-		out = append(out, item.Alias)
-	}
-	return out
-}
-
-func superuserAliasOptions(items []config.Superuser) []string {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		out = append(out, item.Alias)

@@ -28,7 +28,7 @@ func TestAPICSVRequiresOut(t *testing.T) {
 	buf := bytes.NewBuffer(nil)
 	d := NewDispatcher(DispatcherConfig{Stdout: buf, Version: "test", DataDir: t.TempDir()})
 	_ = d.dbStore.Add("dev", "http://127.0.0.1:8090")
-	_ = d.suStore.Add("dev", "root", "root@example.com", "pw")
+	_, _ = d.suStore.Add("dev", "root", "root@example.com", "pw")
 
 	err := d.Execute(context.Background(), "api collections --db dev --superuser root --format csv")
 	if err == nil {
@@ -65,7 +65,7 @@ func TestAPIRecordsQueryOptionsAndMetaOutput(t *testing.T) {
 	if err := d.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -107,7 +107,7 @@ func TestAPIAuthFailureMapsToExternalExitCode(t *testing.T) {
 	if err := d.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestContextUseAndAPIFallbackTargetResolution(t *testing.T) {
 	if err := d.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -197,7 +197,7 @@ func TestContextSaveAndLoadAcrossDispatcherInstances(t *testing.T) {
 	if err := d1.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d1.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d1.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 	if err := d1.Execute(context.Background(), "context use --db dev --superuser root"); err != nil {
@@ -241,7 +241,7 @@ func TestAPIRecordsViewTUIRequiresInteractiveTTY(t *testing.T) {
 	if err := d.dbStore.Add("dev", "http://127.0.0.1:8090"); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -267,7 +267,7 @@ func TestAPITokenCacheReusesTokenForSameTarget(t *testing.T) {
 	if err := d.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -317,7 +317,7 @@ func TestAPITokenCacheRetriesOn401(t *testing.T) {
 	if err := d.dbStore.Add("dev", server.URL); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 

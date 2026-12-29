@@ -25,14 +25,6 @@ type REPLConfig struct {
 	Complete    func(line string) []string
 }
 
-func RunREPL(ctx context.Context, stdin io.Reader, stdout io.Writer, execute func(line string) error) error {
-	return RunREPLWithConfig(ctx, REPLConfig{
-		Stdin:   stdin,
-		Stdout:  stdout,
-		Execute: execute,
-	})
-}
-
 func RunREPLWithConfig(ctx context.Context, cfg REPLConfig) error {
 	if canUseReadline(cfg.Stdin, cfg.Stdout) {
 		return runReadlineREPL(ctx, cfg)

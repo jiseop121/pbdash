@@ -19,7 +19,7 @@ func BenchmarkOutput(b *testing.B) {
 					path = b.TempDir() + "/out"
 				}
 				for b.Loop() {
-					if _, err := RenderQueryResult(format, path, pocketbase.QueryResult{Rows: rows}); err != nil {
+					if _, err := Render(format, path, pocketbase.QueryResult{Rows: rows}); err != nil {
 						b.Fatal(err)
 					}
 				}

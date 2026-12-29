@@ -24,10 +24,6 @@ func (u Superuser) metadata() Superuser {
 
 type SuperuserStore struct{ access }
 
-func NewSuperuserStore(dir string) *SuperuserStore {
-	return &SuperuserStore{access{store: NewStore(dir)}}
-}
-
 func (s *SuperuserStore) ListByDB(dbAlias string) ([]Superuser, error) {
 	return s.list(dbAlias, true)
 }
@@ -169,12 +165,7 @@ func (tx *Tx) saveUsers(next []Superuser) error {
 	return tx.saveJSON(userFile, next)
 }
 
-func (s *SuperuserStore) Add(dbAlias, alias, email, password string) error {
-	_, err := s.AddReturning(dbAlias, alias, email, password)
-	return err
-}
-
-func (s *SuperuserStore) AddReturning(dbAlias, alias, email, password string) (Superuser, error) {
+func (s *SuperuserStore) Add(dbAlias, alias, email, password string) (Superuser, error) {
 	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(alias) == "" || strings.TrimSpace(email) == "" || password == "" {
 		return Superuser{}, NewValidationError("--db, --alias, --email, and --password are required")
 	}
@@ -193,12 +184,7 @@ func (s *SuperuserStore) AddReturning(dbAlias, alias, email, password string) (S
 	return user.metadata(), nil
 }
 
-func (s *SuperuserStore) Update(dbAlias, currentAlias, nextAlias, email, password string) error {
-	_, err := s.UpdateReturning(dbAlias, currentAlias, nextAlias, email, password)
-	return err
-}
-
-func (s *SuperuserStore) UpdateReturning(dbAlias, currentAlias, nextAlias, email, password string) (Superuser, error) {
+func (s *SuperuserStore) Update(dbAlias, currentAlias, nextAlias, email, password string) (Superuser, error) {
 	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(currentAlias) == "" || strings.TrimSpace(nextAlias) == "" || strings.TrimSpace(email) == "" {
 		return Superuser{}, NewValidationError("--db, current alias, alias, and --email are required")
 	}

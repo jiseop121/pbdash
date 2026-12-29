@@ -35,7 +35,7 @@ func TestAliasChangesIntegration(t *testing.T) {
 		assert.Equal(t, Context{DBAlias: "qa", SuperuserAlias: "ops"}, selected)
 		return err
 	}))
-	user, found, err := NewSuperuserStore(dir).Find("qa", "ops")
+	user, found, err := NewStore(dir).Accounts().Find("qa", "ops")
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "pw", user.Password)

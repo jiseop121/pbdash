@@ -73,7 +73,6 @@ func (d *Dispatcher) StartupErrors() []error { return d.startupErrs }
 func (d *Dispatcher) SetTerminal(v bool)     { d.isTTY = v }
 func (d *Dispatcher) SetREPLRuntime(v bool)  { d.isREPL = v }
 func (d *Dispatcher) HasTTY() bool           { return d.isTTY }
-func (d *Dispatcher) IsInteractiveTTY() bool { return d.isREPL && d.isTTY }
 func (d *Dispatcher) RunNavigator(ctx context.Context) error {
 	return d.navigatorRunner(ctx, navigatorRoute{})
 }

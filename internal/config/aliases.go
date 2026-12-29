@@ -70,7 +70,7 @@ func (tx *Tx) ChangeAccount(db, alias, next, email, password string) (Superuser,
 	if email == "" {
 		email = old.Email
 	}
-	user, err := tx.SU.UpdateReturning(db, alias, next, email, password)
+	user, err := tx.SU.Update(db, alias, next, email, password)
 	if err != nil {
 		return Superuser{}, err
 	}

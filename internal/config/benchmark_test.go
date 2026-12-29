@@ -32,7 +32,7 @@ func seedUsers(tb testing.TB, n int) string {
 func BenchmarkConfigList(b *testing.B) {
 	for _, n := range []int{1, 100, 1000} {
 		b.Run(fmt.Sprintf("users-%d", n), func(b *testing.B) {
-			s := NewSuperuserStore(seedUsers(b, n))
+			s := NewStore(seedUsers(b, n)).Accounts()
 			for b.Loop() {
 				users, err := s.ListByDB("db")
 				if err != nil || len(users) != n {

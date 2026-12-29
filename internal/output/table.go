@@ -11,15 +11,6 @@ import (
 	"github.com/jiseop121/pbdash/internal/pocketbase"
 )
 
-func RenderQueryResult(format, outPath string, result pocketbase.QueryResult) (string, error) {
-	normalized, err := ValidateOptions(format, outPath)
-	if err != nil {
-		return "", err
-	}
-
-	return Render(normalized, outPath, result)
-}
-
 // Render takes the normalized format returned by ValidateOptions.
 func Render(normalized, outPath string, result pocketbase.QueryResult) (string, error) {
 	columns := CollectColumns(result.Rows)
@@ -35,11 +26,6 @@ func Render(normalized, outPath string, result pocketbase.QueryResult) (string, 
 		return "", apperr.RuntimeErr(fmt.Sprintf("Could not write output file %q.", outPath), "Check directory existence and write permission.", err).WithCode("export_failed")
 	}
 	return fmt.Sprintf("Exported %d rows to %s (format=%s)", len(result.Rows), outPath, normalized), nil
-}
-
-func RenderTableRows(rows []map[string]any) string {
-	cols := CollectColumns(rows)
-	return RenderTable(cols, rows)
 }
 
 func ValidateOptions(format, out string) (string, error) {

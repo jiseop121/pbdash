@@ -13,8 +13,6 @@ type Context struct {
 
 type ContextStore struct{ access }
 
-func NewContextStore(dir string) *ContextStore { return &ContextStore{access{store: NewStore(dir)}} }
-
 func (s *ContextStore) Load() (saved Context, found bool, err error) {
 	err = s.view(func(tx *Tx) error {
 		if err := tx.read(contextFile, &tx.saved); err != nil {

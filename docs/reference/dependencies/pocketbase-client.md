@@ -36,7 +36,7 @@
 
 ## 업데이트 시 주의사항
 - 인증 에러 판정 방식이 바뀌면 `mapSDKError()`가 먼저 깨질 수 있다.
-- `Send()`의 응답 파싱 방식이 바뀌면 `Authenticate()`와 `GetJSON()` 동작을 같이 점검해야 한다.
+- `Send()`의 응답 파싱 방식이 바뀌면 `authenticate()`와 `getJSON()` 동작을 같이 점검해야 한다.
 - `_superusers`와 `admins` 경로 호환성은 PocketBase 서버 버전 변화에 민감할 수 있다.
 - 이 프로젝트는 현재 PocketBase 쓰기 흐름보다 읽기 중심이라, SDK를 확장 도입할 때도 기본 방향은 read-only에 가깝게 유지한다.
 
