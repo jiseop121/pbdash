@@ -10,9 +10,10 @@
 - 진입점: `cmd/pbdash/main.go`
 - 주요 패키지
   - `internal/app`: 앱 실행, 설정, 종료 코드
-  - `internal/cli`: 명령 파싱, REPL, TUI, 출력 포맷
+  - `internal/cli`: 명령 정의와 검증, REPL, TUI
   - `internal/pocketbase`: PocketBase API 접근 및 조회 로직
-  - `internal/storage`: 로컬 저장소(db/superuser/context)
+  - `internal/config`에서 로컬 설정, 잠금, 대상 선택을 처리합니다.
+  - `internal/output`에서 표, JSON, JSONL, CSV, Markdown을 출력합니다.
 
 ## 문서 인덱스
 - 문서 루트는 `docs/`입니다.

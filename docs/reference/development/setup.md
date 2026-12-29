@@ -23,7 +23,7 @@ for v in 0.22.27 0.23.0 0.36.6 0.40.6; do
 done
 ```
 
-실행 커버리지: `version`, `help`, `db add/list/remove`, `superuser add/list/remove`, `api collections/collection/records/record`, `--format csv|markdown --out`, script 모드
+기존 명령과 스크립트, `setup` 재실행, 네 가지 조회, 정렬·필터·페이지·필드 제한, 빈 목록, CSV·Markdown, JSONL 오류 중단, 인증 실패를 검증한다.
 
 사전 조건:
 - `make e2e` 기본값으로 PocketBase CLI 없으면 `.tmp/tools/pocketbase/<version>/pocketbase`에 자동 다운로드
