@@ -15,7 +15,11 @@ func export(path, format string, columns []string, rows []map[string]any) error 
 	if len(columns) == 0 {
 		columns = []string{"result"}
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".pbdash-export-*")
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	file, err := os.CreateTemp(dir, ".pbdash-export-*")
 	if err != nil {
 		return err
 	}

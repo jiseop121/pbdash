@@ -12,6 +12,9 @@ import (
 )
 
 func (d *Dispatcher) local(ctx context.Context, c command, o options, direct bool) (output.Result, error) {
+	if err := d.prepare(c.Path, o, direct); err != nil {
+		return output.Result{}, err
+	}
 	if c.Result == "list" {
 		return d.list(ctx, c.Path, o, direct || d.machine)
 	}
@@ -126,6 +129,21 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 		}
 		var err error
 		switch path {
+		case "setup":
+			result.db = config.DB{Alias: db, BaseURL: o["url"]}
+			result.user = config.Superuser{Alias: o["superuser"], Email: o["email"], Password: o["password"]}
+			if result.user.Alias == "" {
+				result.user.Alias = "root"
+			}
+			result.changed, err = tx.Setup(result.db, result.user, o.has("default"))
+			result.user.Password = ""
+			if err != nil {
+				return err
+			}
+			if o.has("default") {
+				saved, _, err = tx.Context.Load()
+			}
+			result.text = fmt.Sprintf("Configured db %q and superuser %q (changed=%t).", db, result.user.Alias, result.changed)
 		case "db add":
 			result.db = config.DB{Alias: alias, BaseURL: o["url"]}
 			err = tx.DB.Add(alias, o["url"])

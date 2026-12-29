@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
+	"github.com/jiseop121/pbdash/internal/cli"
 )
 
 type ExecMode string
@@ -18,6 +19,9 @@ const (
 )
 
 type RunConfig struct {
+	Args        []string
+	JSON        bool
+	JSONL       bool
 	UIEnabled   bool
 	REPLEnabled bool
 	CommandText string
@@ -30,8 +34,40 @@ type RunConfig struct {
 func ParseRunConfig(args []string, stdin io.Reader, stdout, stderr io.Writer) (RunConfig, error) {
 	cfg := RunConfig{Stdin: stdin, Stdout: stdout, Stderr: stderr}
 
+	if len(args) > 0 {
+		switch args[0] {
+		case "--json":
+			cfg.JSON = true
+			if len(args) < 2 || !cli.DirectCommand(args[1]) {
+				return cfg, apperr.Invalid("Expected a direct command.", "Run pbdash --json help.").WithCode("unexpected_argument")
+			}
+			cfg.Args = args[1:]
+			return cfg, nil
+		case "--jsonl":
+			cfg.JSONL = true
+			if len(args) != 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
+				return cfg, apperr.Invalid("Expected one script path.", "Run pbdash --jsonl <script-file>.").WithCode("unexpected_argument")
+			}
+			cfg.ScriptPath = args[1]
+			return cfg, nil
+		}
+		if len(args) > 1 && cli.DirectCommand(args[0]) {
+			cfg.Args = args
+			return cfg, nil
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		switch arg {
+		case "-c", "-h", "--help", "help", "version", "--version":
+			if cfg.CommandText != "" {
+				return cfg, apperr.Invalid("Only one command may be specified.", "").WithCode("duplicate_option")
+			}
+		case "-ui", "-repl":
+			if (arg == "-ui" && cfg.UIEnabled) || (arg == "-repl" && cfg.REPLEnabled) {
+				return cfg, apperr.Invalid("Duplicate mode option.", "").WithCode("duplicate_option")
+			}
+		}
 		switch arg {
 		case "-ui":
 			cfg.UIEnabled = true
@@ -49,9 +85,7 @@ func ParseRunConfig(args []string, stdin io.Reader, stdout, stderr io.Writer) (R
 		case "-h", "--help", "help":
 			cfg.CommandText = "help"
 		case "version", "--version":
-			if cfg.CommandText == "" {
-				cfg.CommandText = "version"
-			}
+			cfg.CommandText = "version"
 		default:
 			if len(arg) > 0 && arg[0] == '-' {
 				return cfg, apperr.Invalid("Unknown option `"+arg+"`.", "Run `pbdash -c \"help\"` to see available commands.")
@@ -86,7 +120,7 @@ func ResolveMode(cfg RunConfig) ExecMode {
 	if cfg.UIEnabled {
 		return ModeUIReserved
 	}
-	if cfg.CommandText != "" {
+	if cfg.CommandText != "" || len(cfg.Args) > 0 {
 		return ModeOneShot
 	}
 	if cfg.ScriptPath != "" {

@@ -38,6 +38,12 @@ type command struct {
 func opt(name, label string, required bool) option {
 	return option{Name: "--" + name, label: label, Required: required, Type: "string", Batch: true}
 }
+func toggle(name string) option {
+	o := opt(name, "", false)
+	o.Type = "boolean"
+	o.Default = false
+	return o
+}
 func page(name string) option {
 	o := opt(name, "n", false)
 	o.Type = "positiveInteger"
@@ -49,11 +55,20 @@ func catalog() []command {
 	alias := opt("alias", "dbAlias", true)
 	account := opt("alias", "superuserAlias", true)
 	su := opt("superuser", "superuserAlias", false)
+	root := su
+	root.Default = "root"
 	email := opt("email", "email", true)
 	url := opt("url", "baseUrl", true)
-	password := opt("password", "password", true)
-
+	password := opt("password", "password", false)
+	password.Conflicts = []string{"--password-stdin"}
 	password.Batch = false
+	stdin := toggle("password-stdin")
+	stdin.Batch = false
+	requiredStdin := stdin
+	requiredStdin.RequiredWhen = "json or non-TTY"
+	addStdin := stdin
+	addStdin.RequiredWhen = "no --password and (json or non-TTY)"
+	addStdin.Conflicts = []string{"--password"}
 	collection := opt("collection", "collectionName", true)
 	view := opt("view", "auto|tui|table", false)
 	view.Default = "auto"
@@ -65,27 +80,45 @@ func catalog() []command {
 	format.Conflicts = []string{"table with JSON or --out"}
 	out := opt("out", "path", false)
 	out.RequiredWhen = "--format csv or markdown"
+	fields := opt("fields", "field,...", false)
 	var commands []command
 	add := func(path, desc, kind string, options ...option) {
 		if options == nil {
 			options = []option{}
 		}
 		c := command{Path: path, Description: desc, Options: options, Result: kind, Direct: true, Batch: true, LocalMutation: kind == "change"}
+		switch path {
+		case "setup", "superuser add":
+			c.Batch = false
+		case "db update":
+			c.RequiredOneOf = []string{"--new-alias", "--url"}
+		case "superuser update":
+			c.RequiredOneOf = []string{"--new-alias", "--email", "--password-stdin"}
+		case "exit", "quit":
+			c.Direct = false
+		}
 		commands = append(commands, c)
 	}
 	add("version", "Print CLI version.", "object")
 	add("help", "Show available commands.", "object")
+	add("setup", "Register a database and account. Use --password-stdin in automation.", "change", db, url, email, root, requiredStdin, toggle("default"))
 	add("db add", "Save a PocketBase base URL as a db alias.", "change", alias, url)
 	add("db list", "List saved db aliases.", "list")
+	reuse := toggle("reuse-credentials")
+	reuse.RequiredWhen = "changing the server of a database with accounts"
+	add("db update", "Rename a database or change its server.", "change", alias, opt("new-alias", "dbAlias", false), opt("url", "baseUrl", false), reuse)
 	add("db remove", "Remove a saved db alias.", "change", alias)
-	add("superuser add", "Save superuser credentials for a db alias.", "change", db, account, email, password)
+	add("superuser add", "Save superuser credentials for a db alias.", "change", db, account, email, password, addStdin)
 	add("superuser list", "List superuser aliases for a db alias.", "list", db)
+	add("superuser update", "Change only the supplied account settings.", "change", db, account, opt("new-alias", "superuserAlias", false), opt("email", "email", false), stdin)
 	add("superuser remove", "Remove a saved superuser alias.", "change", db, account)
 	add("context show", "Show current session/saved target context.", "list")
 	add("context use", "Set active session target context.", "session", db, su)
 	optionalDB := db
 	optionalDB.Required = false
-	add("context save", "Save current session context as default.", "change")
+	saveDB := optionalDB
+	saveDB.RequiredWhen = "--superuser or no session"
+	add("context save", "Save the session or explicit target as default.", "change", saveDB, su)
 	add("context clear", "Clear current session context.", "session")
 	add("context unsave", "Remove saved default context.", "change")
 	optionalDB.RequiredWhen = "no session or saved database"
@@ -94,10 +127,10 @@ func catalog() []command {
 		args := append([]option{optionalDB, su}, options...)
 		add("api "+path, desc, kind, append(args, format, out)...)
 	}
-	api("collections", "List collections from PocketBase.", "list")
+	api("collections", "List collections from PocketBase.", "list", page("page"), page("per-page"))
 	api("collection", "Get one collection by name.", "object", opt("name", "collectionName", true))
-	api("records", "List records with paging, sort, and filter options.", "list", collection, page("page"), page("per-page"), opt("sort", "expr", false), opt("filter", "expr", false), view)
-	api("record", "Get one record by id.", "object", collection, opt("id", "recordId", true))
+	api("records", "List records with paging, sort, and filter options.", "list", collection, page("page"), page("per-page"), opt("sort", "expr", false), opt("filter", "expr", false), fields, view)
+	api("record", "Get one record by id.", "object", collection, opt("id", "recordId", true), fields)
 	add("exit", "End the session or script.", "exit")
 	add("quit", "End the session or script.", "exit")
 	return commands
@@ -123,6 +156,8 @@ Run modes:
   pbdash -repl                   Start legacy REPL mode.
   pbdash -c "<command>"          Run one command and exit.
   pbdash <script-file>           Execute commands from a script file.
+  pbdash [--json] <command>      Run a direct command.
+  pbdash --jsonl <script-file>   Emit one JSON object per command until failure.
   pbdash -ui                     Reserved for the future web UI (currently under development).
 
 Core commands:
@@ -186,7 +221,9 @@ func parseOptions(c command, args []string, batch bool) (options, error) {
 			// FlagSet consumes the following token even when it is another
 			// flag. Literal values beginning with -- require the --name=value form.
 			raw := args[len(args)-len(fs.Args())-1]
-			if strings.HasPrefix(value, "--") && raw == value {
+			name, _, _ := strings.Cut(strings.TrimPrefix(value, "-"), "=")
+			flagValue := strings.HasPrefix(value, "--") || (key != "sort" && strings.HasPrefix(value, "-") && fs.Lookup(name) != nil)
+			if flagValue && raw == value {
 				optionErr = unexpected()
 				return optionErr
 			}

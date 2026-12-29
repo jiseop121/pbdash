@@ -10,6 +10,7 @@ import (
 
 	"github.com/jiseop121/pbdash/internal/apperr"
 	"github.com/jiseop121/pbdash/internal/cli"
+	"github.com/jiseop121/pbdash/internal/output"
 )
 
 var Version = "dev"
@@ -22,18 +23,25 @@ type modeResult struct {
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg, err := ParseRunConfig(args, stdin, stdout, stderr)
 	if err != nil {
-		writeError(stderr, err)
+		if cfg.JSON || cfg.JSONL {
+			_ = output.WriteJSON(stderr, 0, output.Result{}, err)
+		} else {
+			writeError(stderr, err)
+		}
 		return MapErrorToExitCode(err)
 	}
 
 	dataDir := defaultDataDir()
 	dispatcher := cli.NewDispatcher(cli.DispatcherConfig{
-		Context: ctx, Stdout: cfg.Stdout,
+		Stdout: cfg.Stdout, Stdin: stdin, Stderr: stderr, Machine: cfg.JSON || cfg.JSONL, Script: cfg.ScriptPath != "", Context: ctx, Direct: len(cfg.Args) > 0,
 		Version: Version,
 		DataDir: dataDir,
 	})
 	isTTY := cli.IsTTY(stdin, stdout)
 	dispatcher.SetTerminal(isTTY)
+	if cfg.JSON || cfg.JSONL {
+		return runMachine(ctx, cfg, dispatcher)
+	}
 	for _, startupErr := range dispatcher.StartupErrors() {
 		writeError(cfg.Stderr, startupErr)
 		var failure *apperr.Error
@@ -50,7 +58,11 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case ModeTUI:
 		result.err = runTUI(ctx, dispatcher)
 	case ModeOneShot:
-		result.err = runOneShot(ctx, cfg.CommandText, dispatcher)
+		if len(cfg.Args) > 0 {
+			result.err = dispatcher.ExecuteArgs(ctx, cfg.Args)
+		} else {
+			result.err = dispatcher.Execute(ctx, cfg.CommandText)
+		}
 	case ModeScript:
 		result = runScript(ctx, cfg.ScriptPath, cfg.Stderr, dispatcher)
 	case ModeREPL:
@@ -65,8 +77,35 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return MapErrorToExitCode(result.err)
 }
 
-func runOneShot(ctx context.Context, commandText string, dispatcher *cli.Dispatcher) error {
-	return dispatcher.Execute(ctx, commandText)
+func runMachine(ctx context.Context, cfg RunConfig, d *cli.Dispatcher) int {
+	var err error
+	if cfg.JSON {
+		var result output.Result
+		result, err = d.RunArgs(ctx, cfg.Args)
+		if err == nil {
+			err = output.WriteJSON(cfg.Stdout, 0, result, nil)
+		}
+	} else {
+		var lineErr error
+		err = cli.RunScript(ctx, cfg.ScriptPath, func(line int, text string) error {
+			result, runErr := d.RunLine(ctx, text)
+			if errors.Is(runErr, cli.ErrExitRequested) {
+				return cli.ErrExitRequested
+			}
+			if writeErr := output.WriteJSON(cfg.Stdout, line, result, runErr); writeErr != nil {
+				return writeErr
+			}
+			lineErr = runErr
+			return runErr
+		})
+		if lineErr != nil || errors.Is(err, cli.ErrExitRequested) {
+			return MapErrorToExitCode(lineErr)
+		}
+	}
+	if err != nil {
+		_ = output.WriteJSON(cfg.Stderr, 0, output.Result{}, err)
+	}
+	return MapErrorToExitCode(err)
 }
 
 func runTUI(ctx context.Context, dispatcher *cli.Dispatcher) error {

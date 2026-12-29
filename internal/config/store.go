@@ -169,12 +169,15 @@ func (tx *Tx) saveJSON(name string, v any) error {
 // ReservedPath keeps exports from replacing a live lock or configuration file.
 // Compare directories by identity to cover paths through symlinked parents.
 func (s *Store) ReservedPath(path string) bool {
-	name := filepath.Base(path)
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
 	for _, file := range []string{dbFile, userFile, contextFile, keyFile, pendingFile, "config.lock", "history"} {
 		if !strings.EqualFold(name, file) {
 			continue
 		}
-		dir := filepath.Dir(path)
+		// Keep symlink/.. intact, as the OS will resolve it during rename.
 		home, homeErr := os.Stat(s.dir)
 		dest, destErr := os.Stat(dir)
 		if homeErr == nil && destErr == nil {
