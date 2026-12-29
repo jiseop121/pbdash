@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -156,6 +157,12 @@ func ValidateURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
 		return NewValidationError("db url must include a valid host")
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return NewValidationError("db url port must be between 1 and 65535")
+		}
 	}
 	if u.User != nil || strings.ContainsAny(raw, "?#") {
 		return NewValidationError("db url cannot contain credentials, a query or a fragment")

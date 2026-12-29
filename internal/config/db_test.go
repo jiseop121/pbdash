@@ -80,3 +80,13 @@ func TestDBStoreUpdate(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "https://pb.example.com", updated.BaseURL)
 }
+
+func TestValidateURLPortRange(t *testing.T) {
+	for _, raw := range []string{"https://example.org", "http://localhost:1", "http://[::1]:65535/pb", "https://localhost:8080/path:99999"} {
+		require.NoError(t, ValidateURL(raw), raw)
+	}
+	for _, raw := range []string{"https://example.org:", "http://localhost:0", "http://[::1]:65536", "https://example.org:99999/pb", "https://localhost:00000", "http://localhost:abc"} {
+		var invalid *ValidationError
+		require.ErrorAs(t, ValidateURL(raw), &invalid, raw)
+	}
+}
