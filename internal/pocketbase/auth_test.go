@@ -406,3 +406,41 @@ func TestAuthNeverFollowsSameOriginRedirects(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticatedGetStaysOnItsEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, location string
+		allowed        bool
+	}{
+		{"sibling mount", "/other/api/collections", false},
+		{"similar prefix", "/pb2/api/collections", false},
+		{"encoded traversal", "/pb/%2e%2e/other/api/collections", false},
+		{"different port", "https://example.test:8443/pb/api/collections", false},
+		{"trailing slash", "/pb/api/collections/", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			c := testClient(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodPost {
+					return response(200, `{"token":"only-for-pb"}`), nil
+				}
+				requests = append(requests, r.URL.EscapedPath())
+				assert.Equal(t, "Bearer only-for-pb", r.Header.Get("Authorization"))
+				if len(requests) == 1 {
+					res := response(http.StatusFound, "")
+					res.Header = http.Header{"Location": {tc.location}}
+					return res, nil
+				}
+				return response(200, `{"items":[]}`), nil
+			})
+			_, err := c.Query(t.Context(), testTarget(), BuildCollectionsEndpoint(), nil, false)
+			if tc.allowed {
+				require.NoError(t, err)
+				assert.Equal(t, []string{"/pb/api/collections", "/pb/api/collections/"}, requests)
+				return
+			}
+			assert.Error(t, err)
+			assert.Equal(t, []string{"/pb/api/collections"}, requests)
+		})
+	}
+}
