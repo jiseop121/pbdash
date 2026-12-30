@@ -82,3 +82,43 @@ func TestCollectColumnsPriorityOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestTablePreservesSpacingAndPageSummary(t *testing.T) {
+	result := pocketbase.QueryResult{
+		Rows: []map[string]any{
+			{"id": "A", "is_ok": true, "score": -42},
+			{"id": "B22", "is_ok": false},
+		},
+		Meta: &pocketbase.PageMeta{Page: 1, PerPage: 2, TotalItems: 3, TotalPages: 2},
+	}
+	got, err := Render("table", "", result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const border = "+-----+-------+-------+\n"
+	want := border + "| ID  | IS OK | SCORE |\n" + border +
+		"| A   | true  | -42   |\n" +
+		"| B22 | false |       |\n" + border +
+		"2 rows\npage=1 perPage=2 totalItems=3 totalPages=2"
+	if got != want {
+		t.Fatalf("unexpected table: %q", got)
+	}
+	if got := RenderTable(nil, nil, nil); got != "+--------+\n| RESULT |\n+--------+\n+--------+\n0 rows" {
+		t.Fatalf("unexpected empty table: %q", got)
+	}
+}
+
+func TestValidateOptionsPreservesFormatRules(t *testing.T) {
+	for _, tc := range []struct {
+		format, path, want string
+	}{
+		{"", "", "table"}, {" ", "", "table"}, {"TABLE", "", "table"},
+		{"CSV", "posts.csv", "csv"}, {"Markdown", "posts.md", "markdown"},
+		{"table", "posts.txt", ""}, {"markdown", " ", ""}, {"json", "", ""},
+	} {
+		got, err := ValidateOptions(tc.format, tc.path)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Errorf("ValidateOptions(%q, %q) = %q, %v", tc.format, tc.path, got, err)
+		}
+	}
+}
