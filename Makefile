@@ -35,7 +35,7 @@ endif
 POCKETBASE_ASSET := pocketbase_$(POCKETBASE_VERSION)_$(POCKETBASE_OS)_$(POCKETBASE_ARCH).zip
 POCKETBASE_DOWNLOAD_URL := https://github.com/pocketbase/pocketbase/releases/download/v$(POCKETBASE_VERSION)/$(POCKETBASE_ASSET)
 
-.PHONY: test e2e pocketbase-bin pocketbase-superuser pocketbase-serve pb-su pb-serve release-tag release-brew release-dry-run release-check
+.PHONY: test e2e pocketbase-bin pocketbase-superuser pocketbase-serve pb-su pb-serve release-tag release-dry-run release-check
 
 test:
 	$(GO) test ./...
@@ -118,12 +118,6 @@ release-tag:
 	@if [ -z "$(VERSION)" ]; then echo "VERSION is required. Example: make release-tag VERSION=0.2.1"; exit 1; fi
 	@if ! echo "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then echo "VERSION must be semantic version without v prefix (e.g. 0.2.1)"; exit 1; fi
 	./scripts/release_tag.sh "$(VERSION)"
-
-release-brew:
-	@echo "release-brew는 deprecated되었습니다."
-	@echo "태그 푸시만 하면 CI(GoReleaser)가 자동 처리합니다: make release-tag VERSION=x.y.z"
-	@echo "로컬 테스트: make release-dry-run"
-	@exit 1
 
 release-check:
 	@if [ -z "$(VERSION)" ]; then echo "VERSION is required. Example: make release-check VERSION=0.2.1"; exit 1; fi
