@@ -49,7 +49,6 @@
 
 `internal/config/lock_unix.go`와 `lock_windows.go`에서 홈별 공유·배타 잠금을 얻는다.
 Unix의 `Flock`과 Windows의 `LockFileEx`를 사용한다. 잠금 파일은 데이터 파일 교체와 분리한다.
-기존 간접 의존성의 버전을 유지한다.
 
 ### `golang.org/x/term`
 - 목적: 터미널 여부(TTY) 판정
