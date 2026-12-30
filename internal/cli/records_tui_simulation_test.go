@@ -83,6 +83,18 @@ func TestNavigatorTUISimulationOpensSelectedRecordDetail(t *testing.T) {
 	assert.Equal(t, screenRecords, h.ui.screen)
 }
 
+func TestNavigatorTUISimulationIgnoresEnterOnEmptyRecords(t *testing.T) {
+	h := newRecordsSimulationHarness(t, recordsSimulationConfig{
+		state: RecordsQueryState{Collection: "posts", PerPage: 20},
+	})
+	before := h.ui.statusText()
+
+	h.injectKey(tcell.KeyEnter)
+
+	assert.Equal(t, screenRecords, h.ui.screen)
+	assert.Equal(t, before, h.ui.statusText())
+}
+
 func TestNavigatorTUISimulationCopiesRecordDetail(t *testing.T) {
 	h := newRecordsSimulationHarness(t, recordsSimulationConfig{
 		result: pocketbase.QueryResult{Rows: []map[string]any{
