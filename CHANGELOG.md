@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.8.0] - 배포 예정
+## [0.8.0] - 2026-12-31
 
 ### 추가
 - `setup`으로 서버와 계정을 함께 등록하고 기본 조회 대상을 저장할 수 있다.
