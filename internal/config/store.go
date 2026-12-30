@@ -198,12 +198,25 @@ func (tx *Tx) validEntries(file string) bool {
 	return true
 }
 
+// Changed reports whether a successful commit will replace or remove a file.
+func (tx *Tx) Changed() bool { return len(tx.changes) != 0 }
+
+func (tx *Tx) setChange(name string, data []byte) {
+	prev := tx.original[name]
+	// Deleting an empty file is different from leaving it in place.
+	if (prev == nil) == (data == nil) && bytes.Equal(prev, data) {
+		delete(tx.changes, name)
+		return
+	}
+	tx.changes[name] = data
+}
+
 func (tx *Tx) saveJSON(name string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tx.changes[name] = append(data, '\n')
+	tx.setChange(name, append(data, '\n'))
 	return nil
 }
 

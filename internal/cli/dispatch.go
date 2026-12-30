@@ -139,7 +139,7 @@ func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (outpu
 			result := output.Result{Text: d.version, Data: map[string]string{"version": d.version}}
 			if key == "help" {
 				if d.machine {
-					result.Data = map[string]any{"commands": commands}
+					result.Data = map[string]any{"commands": catalog(true)}
 				} else {
 					result.Text = helpText()
 				}

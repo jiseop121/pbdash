@@ -44,7 +44,7 @@ func (tx *Tx) loadKey(allowCreate bool) ([]byte, error) {
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {
 		return nil, err
 	}
-	tx.changes[keyFile] = []byte(base64.StdEncoding.EncodeToString(key) + "\n")
+	tx.setChange(keyFile, []byte(base64.StdEncoding.EncodeToString(key)+"\n"))
 	tx.key = key
 	return key, nil
 }

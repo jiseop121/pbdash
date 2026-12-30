@@ -8,3 +8,6 @@ tar -xf "$dir/base.tar" -C "$dir"
 (cd "$dir" && go build -o baseline ./cmd/pbdash)
 export PBDASH_BASELINE_BIN="$dir/baseline"
 go test -count=1 -tags=integration ./e2e "$@"
+if [ -n "${POCKETBASE_BIN:-}" ]; then
+    go test -count=1 -tags=e2e ./e2e "$@"
+fi

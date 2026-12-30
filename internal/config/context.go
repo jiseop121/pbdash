@@ -50,7 +50,7 @@ func (s *ContextStore) Clear() error {
 			return err
 		}
 		tx.saved = Context{}
-		tx.changes[contextFile] = nil
+		tx.setChange(contextFile, nil)
 		return nil
 	})
 }

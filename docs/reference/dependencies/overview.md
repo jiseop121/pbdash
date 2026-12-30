@@ -45,11 +45,18 @@
   - REPL UX 변경 시 `runReadlineREPL()`과 `runScannerREPL()`의 동작 차이가 불필요하게 벌어지지 않게 유지한다
   - 자동완성은 `dynamicCompleter`를 통해 붙어 있으므로, command parser 변경 시 같이 검토한다
 
+### `golang.org/x/sys`
+
+`internal/config/lock_unix.go`와 `lock_windows.go`에서 홈별 공유·배타 잠금을 얻는다.
+Unix의 `Flock`과 Windows의 `LockFileEx`를 사용한다. 잠금 파일은 데이터 파일 교체와 분리한다.
+기존 간접 의존성의 버전을 유지한다.
+
 ### `golang.org/x/term`
 - 목적: 터미널 여부(TTY) 판정
 - 사용 위치: `internal/cli/repl.go`
 - 현재 사용 방식
   - `IsTTY()`에서 stdin/stdout이 둘 다 terminal인지 확인한다
+  - `internal/cli/setup.go`에서 `ReadPassword`로 TTY 비밀번호 입력을 숨긴다
   - 이 결과로 `readline` REPL 사용 가능 여부를 결정한다
 - 주의사항
   - TTY 판정 로직이 바뀌면 CI, 파이프 입력, script 모드에서 REPL 동작이 달라질 수 있다
