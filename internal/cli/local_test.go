@@ -16,10 +16,8 @@ func TestDispatcherUpdateDBAliasCascadesSuperusersAndContext(t *testing.T) {
 	dataDir := t.TempDir()
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: dataDir})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "pw")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "pw"))
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
@@ -41,10 +39,8 @@ func TestDispatcherUpdateDBAliasCascadesSuperusersAndContext(t *testing.T) {
 func TestDispatcherUpdateSuperuserKeepsPasswordWhenBlank(t *testing.T) {
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "secret")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "secret"))
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 
@@ -64,10 +60,8 @@ func TestDispatcherUpdateSuperuserKeepsPasswordWhenBlank(t *testing.T) {
 func TestDispatcherRemoveDBAliasRemovesSuperusers(t *testing.T) {
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "pw")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "pw"))
 
 	require.NoError(t, d.removeDBAlias("dev"))
 
@@ -97,17 +91,15 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	dataDir := t.TempDir()
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: dataDir})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "pw")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "pw"))
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
 	failAfterStaging(t, d)
 
-	_, err = d.updateDBAlias("dev", "prod", "https://pb.example.com")
+	_, err := d.updateDBAlias("dev", "prod", "https://pb.example.com")
 	require.Error(t, err)
 
 	db, found, err := d.dbStore.Find("dev")
@@ -125,17 +117,15 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "secret")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "secret"))
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
 	failAfterStaging(t, d)
 
-	_, err = d.updateSuperuser("dev", "root", "admin", "admin@example.com", "")
+	_, err := d.updateSuperuser("dev", "root", "admin", "admin@example.com", "")
 	require.Error(t, err)
 
 	su, found, err := d.suStore.Find("dev", "root")
@@ -149,17 +139,15 @@ func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 func TestDispatcherRemoveDBAliasRollsBackOnSavedContextClearFailure(t *testing.T) {
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 
-	_, err := d.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
-	_, err = d.saveSuperuser("dev", "root", "root@example.com", "pw")
-	require.NoError(t, err)
+	require.NoError(t, d.saveDBAlias("dev", "http://127.0.0.1:8090"))
+	require.NoError(t, d.saveSuperuser("dev", "root", "root@example.com", "pw"))
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
 	require.NoError(t, d.Execute(t.Context(), "context save"))
 
 	failAfterStaging(t, d)
 
-	err = d.removeDBAlias("dev")
+	err := d.removeDBAlias("dev")
 	require.Error(t, err)
 
 	_, found, err := d.dbStore.Find("dev")

@@ -198,11 +198,11 @@ Core commands:
 			if o.label != "" {
 				s += " <" + o.label + ">"
 			}
-			if !o.Required && o.Name != "--password" && !(strings.HasPrefix(c.Path, "api ") && (o.Name == "--db" || o.Name == "--superuser")) && !(c.Path == "superuser add" && o.Name == "--password-stdin") {
-				s = "[" + s + "]"
-			}
+			apiTarget := strings.HasPrefix(c.Path, "api ") && (o.Name == "--db" || o.Name == "--superuser")
 			if o.Name == "--password-stdin" && c.Path == "superuser add" {
 				s = "| " + s
+			} else if !o.Required && o.Name != "--password" && !apiTarget {
+				s = "[" + s + "]"
 			}
 			usage += " " + s
 		}
