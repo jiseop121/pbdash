@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -512,7 +513,7 @@ func (ui *navigatorTUI) handleEnter() {
 		}
 	case screenRecords:
 		if row, ok := ui.selectedRecordRow(); ok {
-			ui.recordDetail = cloneRow(row)
+			ui.recordDetail = maps.Clone(row)
 			ui.pushScreen(screenRecordDetail)
 		}
 	}
@@ -828,7 +829,7 @@ func (ui *navigatorTUI) syncLocalConfigState() error {
 			return err
 		}
 		if row, ok := ui.selectedRecordRow(); ok {
-			ui.recordDetail = cloneRow(row)
+			ui.recordDetail = maps.Clone(row)
 		}
 		return nil
 	default:
@@ -906,17 +907,6 @@ func matchContextSuperuser(dbAlias string, candidates []config.Superuser, ctx co
 		}
 	}
 	return config.Superuser{}, false
-}
-
-func cloneRow(row map[string]any) map[string]any {
-	if row == nil {
-		return nil
-	}
-	out := make(map[string]any, len(row))
-	for key, value := range row {
-		out[key] = value
-	}
-	return out
 }
 
 // Keep the existing navigator gestures on the same configuration transaction

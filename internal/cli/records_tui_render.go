@@ -3,7 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -79,9 +80,7 @@ func (ui *navigatorTUI) collectionRows() []map[string]any {
 	rows := make([]map[string]any, 0, len(ui.collections))
 	for _, item := range ui.collections {
 		row := make(map[string]any, len(item)+1)
-		for key, value := range item {
-			row[key] = value
-		}
+		maps.Copy(row, item)
 		row["name"] = collectionName(item)
 		rows = append(rows, row)
 	}
@@ -97,10 +96,7 @@ func (ui *navigatorTUI) visibleColumns() []string {
 		return all
 	}
 	if ui.columnOffset >= len(all) {
-		ui.columnOffset = len(all) - 1
-		if ui.columnOffset < 0 {
-			ui.columnOffset = 0
-		}
+		ui.columnOffset = max(len(all)-1, 0)
 	}
 	start := ui.columnOffset
 	end := len(all)
@@ -354,13 +350,6 @@ func (ui *navigatorTUI) columnOffsetHint() string {
 	return fmt.Sprintf("컬럼 %d-%d/%d", ui.columnOffset+1, min(ui.columnOffset+visibleColumnWindow, len(all)), len(all))
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 func (ui *navigatorTUI) detailTitle() string {
 	switch ui.screen {
 	case screenDBList:
@@ -429,8 +418,6 @@ func mergeColumns(observed map[string]struct{}, fresh []string) []string {
 	for col := range observed {
 		cols = append(cols, col)
 	}
-	sort.Slice(cols, func(i, j int) bool {
-		return cols[i] < cols[j]
-	})
+	slices.Sort(cols)
 	return cols
 }
