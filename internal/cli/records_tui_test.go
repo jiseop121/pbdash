@@ -194,8 +194,7 @@ func TestNavigatorTUICloseAndDismissErrorRestoreMainFocus(t *testing.T) {
 
 func TestNavigatorTUIRefreshShortcutRestoresMainFocus(t *testing.T) {
 	dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
-	_, err := dispatcher.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
+	require.NoError(t, dispatcher.saveDBAlias("dev", "http://127.0.0.1:8090"))
 
 	ui := newTestNavigatorTUI()
 	ui.dispatcher = dispatcher
@@ -488,8 +487,7 @@ func TestConsumeRuneCommandUKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 			for _, db := range tt.dbs {
-				_, err := dispatcher.saveDBAlias(db.Alias, db.BaseURL)
-				require.NoError(t, err)
+				require.NoError(t, dispatcher.saveDBAlias(db.Alias, db.BaseURL))
 			}
 			ui := newTestNavigatorTUIOnScreen(tt.screen)
 			ui.dispatcher = dispatcher
@@ -787,8 +785,7 @@ func TestNavigatorTUIRetargetAliasesAfterRename(t *testing.T) {
 
 func TestSuperuserManagerStateSaveAndRemove(t *testing.T) {
 	dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
-	_, err := dispatcher.saveDBAlias("dev", "http://127.0.0.1:8090")
-	require.NoError(t, err)
+	require.NoError(t, dispatcher.saveDBAlias("dev", "http://127.0.0.1:8090"))
 
 	manager := superuserManagerState{selectedDB: "dev"}
 	require.NoError(t, manager.save(dispatcher, "root", "root@example.com", "secret"))
@@ -833,8 +830,7 @@ func newTestNavigatorTUIOnScreen(screen navigatorScreen) *navigatorTUI {
 func newTestDispatcherWithDB(t *testing.T, alias, baseURL string) *Dispatcher {
 	t.Helper()
 	dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
-	_, err := dispatcher.saveDBAlias(alias, baseURL)
-	require.NoError(t, err)
+	require.NoError(t, dispatcher.saveDBAlias(alias, baseURL))
 	return dispatcher
 }
 
@@ -842,8 +838,7 @@ func newTestDispatcherWithDBs(t *testing.T, dbs []config.DB) *Dispatcher {
 	t.Helper()
 	dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 	for _, db := range dbs {
-		_, err := dispatcher.saveDBAlias(db.Alias, db.BaseURL)
-		require.NoError(t, err)
+		require.NoError(t, dispatcher.saveDBAlias(db.Alias, db.BaseURL))
 	}
 	return dispatcher
 }

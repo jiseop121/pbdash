@@ -35,10 +35,8 @@ func TestCompletionReloadsMetadataWithoutAKey(t *testing.T) {
 	dir := t.TempDir()
 	d := NewDispatcher(DispatcherConfig{DataDir: dir, Stdout: &bytes.Buffer{}})
 	for _, alias := range []string{"dev", "prod"} {
-		_, err := d.saveDBAlias(alias, "https://example.org")
-		require.NoError(t, err)
-		_, err = d.saveSuperuser(alias, alias+"-user", "user@example.org", "secret")
-		require.NoError(t, err)
+		require.NoError(t, d.saveDBAlias(alias, "https://example.org"))
+		require.NoError(t, d.saveSuperuser(alias, alias+"-user", "user@example.org", "secret"))
 	}
 	require.NoError(t, d.store.Update(t.Context(), func(tx *config.Tx) error {
 		return tx.Context.Save(config.Context{DBAlias: "prod"})

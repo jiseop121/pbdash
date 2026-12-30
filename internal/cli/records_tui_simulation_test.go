@@ -203,9 +203,8 @@ func (h *recordsSimulationHarness) dispatchNextEvent() {
 	key, ok := event.(*tcell.EventKey)
 	require.True(h.t, ok, "expected key event, got %T", event)
 
-	next := h.ui.handleGlobalKey(key)
-	if next != nil {
-		next = h.ui.handleKey(next)
+	if next := h.ui.handleGlobalKey(key); next != nil {
+		h.ui.handleKey(next)
 	}
 
 	h.ui.app.ForceDraw()
