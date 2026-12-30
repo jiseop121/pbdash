@@ -69,6 +69,20 @@ make pb-serve PB_HTTP=127.0.0.1:8090
 이미 빌드한 기준 바이너리를 쓰려면 `PBDASH_BASELINE_BIN`과 `POCKETBASE_BIN`의 절대 경로를 지정하고
 `go test -tags=e2e -count=1 -v ./e2e`를 실행한다. 일반 E2E에서 기준 바이너리를 생략하면 롤백 검사는 건너뛴다.
 
+## 배포 파일로 실서버 검사
+
+`scripts/test_compat.sh`는 소스의 개발 빌드를 한 번 만들어 재사용한다. 배포 전에 실제 압축 파일을
+검증할 때는 아래처럼 현재 머신에서 실행 가능한 두 버전의 압축을 각각 풀어 절대 경로를 지정한다.
+`PBDASH_TEST_BIN`은 검사할 후보, `PBDASH_BASELINE_BIN`은 설정 호환성을 확인할 이전 배포본이다.
+검사 대상이 없으면 테스트가 소스를 빌드한다. 경로를 잘못 지정하면 실패한다.
+
+```sh
+PBDASH_TEST_BIN=/absolute/path/to/candidate/pbdash \
+PBDASH_BASELINE_BIN=/absolute/path/to/previous/pbdash \
+POCKETBASE_BIN=/absolute/path/to/pocketbase \
+go test -count=1 -tags=e2e -v ./e2e
+```
+
 ## PR 검증
 
 GitHub Actions의 `verify`가 PR에서 Go 포맷, `go vet ./...`, `go build ./...`, 레이스 검사와

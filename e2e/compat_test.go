@@ -17,14 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func buildCLI(t *testing.T) string {
-	t.Helper()
-	bin := filepath.Join(t.TempDir(), "pbdash")
-	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "../cmd/pbdash").CombinedOutput()
-	require.NoError(t, err, "%s", out)
-	return bin
-}
-
 func TestLegacyCompatibility(t *testing.T) {
 	base := os.Getenv("PBDASH_BASELINE_BIN")
 	if base == "" {
@@ -113,7 +105,7 @@ func TestLegacyCompatibility(t *testing.T) {
 		require.NoError(t, os.RemoveAll(home))
 		return results
 	}
-	bin := buildCLI(t)
+	bin := cliBinary(t)
 	want, got := run(base), run(bin)
 	for i, args := range commands {
 		require.Equal(t, want[i], got[i], "command %q", args)

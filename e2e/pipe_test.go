@@ -15,7 +15,7 @@ import (
 )
 
 func TestClosedStdout(t *testing.T) {
-	bin := buildCLI(t)
+	bin := cliBinary(t)
 	dir := t.TempDir()
 	script := filepath.Join(dir, "commands")
 	require.NoError(t, os.WriteFile(script, []byte("version\ndb add --alias late --url https://example.org\n"), 0600))

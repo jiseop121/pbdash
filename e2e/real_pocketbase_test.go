@@ -22,9 +22,7 @@ func TestPBDashRealPocketBaseSmoke(t *testing.T) {
 		t.Skip("skip e2e test in short mode")
 	}
 
-	bin := filepath.Join(t.TempDir(), "pbdash")
-	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "../cmd/pbdash").CombinedOutput()
-	require.NoError(t, err, "%s", out)
+	bin := cliBinary(t)
 	baseURL := startPocketBase(t)
 	isolated := func(t *testing.T) testCLI {
 		t.Helper()
