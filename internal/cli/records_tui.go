@@ -513,10 +513,9 @@ func (ui *navigatorTUI) handleEnter() {
 			ui.showError(err)
 		}
 	case screenRecords:
-		ui.setLoadingStatus()
-		if err := ui.activateSelectedRecordDetail(); err != nil {
-			ui.clearLoadingStatus()
-			ui.showError(err)
+		if row, ok := ui.selectedRecordRow(); ok {
+			ui.recordDetail = cloneRow(row)
+			ui.pushScreen(screenRecordDetail)
 		}
 	}
 }
@@ -654,16 +653,6 @@ func (ui *navigatorTUI) activateSelectedCollection() error {
 		return err
 	}
 	ui.pushScreen(screenRecords)
-	return nil
-}
-
-func (ui *navigatorTUI) activateSelectedRecordDetail() error {
-	row, ok := ui.selectedRecordRow()
-	if !ok {
-		return nil
-	}
-	ui.recordDetail = cloneRow(row)
-	ui.pushScreen(screenRecordDetail)
 	return nil
 }
 
