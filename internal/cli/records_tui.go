@@ -753,6 +753,21 @@ func (ui *navigatorTUI) fetchAndRenderRecords() error {
 
 func (ui *navigatorTUI) observeColumns() {
 	fresh := output.CollectColumns(ui.result.Rows)
+	// Empty pages have no observed columns. Reuse metadata already loaded
+	// for the column picker, without widening an explicit field selection.
+	if len(fresh) == 0 && len(ui.observedCols) == 0 && len(ui.recordsState.Fields) == 0 {
+		for _, collection := range ui.collections {
+			if collectionName(collection) != ui.recordsState.Collection {
+				continue
+			}
+			for _, field := range pocketbase.CollectionFields(collection) {
+				if name, ok := field["name"].(string); ok && name != "" {
+					fresh = append(fresh, name)
+				}
+			}
+			break
+		}
+	}
 	mergeColumns(ui.observedCols, fresh)
 }
 

@@ -8,7 +8,8 @@
 
 ## 사용 위치
 - `internal/pocketbase/client.go`
-- `internal/pocketbase/query.go`
+- `internal/pocketbase/auth.go`, `token.go`
+- `internal/pocketbase/query.go`, `response.go`
 
 ## 이 프로젝트에서 사용하는 핵심 API
 - `pbclient.NewClient(...)`
@@ -18,20 +19,20 @@
 - `*pbclient.Error`
 - `pbclient.IsAuthenticationFailed(...)`
 
-## 현재 사용 방식
-- `NewClient()`에서 기본 `http.Client` 타임아웃을 `15s`로 둔다.
-- 인증은 `_superusers/auth-with-password`를 먼저 시도하고, 필요 시 legacy `admins/auth-with-password`로 fallback 한다.
-- 조회 요청은 GET + JSON 응답 파싱 중심으로만 사용한다.
-- SDK 에러는 `AuthError` 또는 `APIError`로 다시 매핑해서 앱 전반의 오류 표현을 고정한다.
-- 토큰은 `Bearer ` prefix를 보정한 뒤 Authorization 헤더에 넣는다.
+## 인증과 조회
 
-## 코드 흐름
-1. `Authenticate()`가 SDK 클라이언트를 만든다.
-2. `_superusers` 인증 엔드포인트를 먼저 호출한다.
-3. 실패가 인증 오류면 즉시 반환하고, 그 외에는 legacy admin 엔드포인트를 이어서 시도한다.
-4. 응답에서 `token`을 꺼내고 비어 있으면 실패 처리한다.
-5. `GetJSON()`은 endpoint와 query를 조립한 뒤 GET 요청을 보낸다.
-6. 응답 본문은 object 또는 list로 파싱하고, list면 `items` 키 아래로 정규화한다.
+1. `Client.Query`가 DB와 계정 별칭으로 세션을 찾는다. URL·이메일·자격 증명이 달라지면 새로 인증한다.
+   토큰은 프로세스 메모리에만 보관한다. 만료 30초 전부터 갱신하고 만료 정보가 없는 토큰은 15분을 적용한다.
+2. `/api/collections/_superusers/auth-with-password`를 먼저 시도한다. 인증 **404**에서만
+   `/api/admins/auth-with-password`를 한 번 시도한다. 성공한 경로는 서버 URL과 경로 접두사별로 기억한다.
+   기억한 경로가 404이면 반대 경로를 한 번 시도한다. 빈 토큰, 잘못된 본문, 타임아웃, 5xx에서는 중단한다.
+3. `Send`로 매번 새 GET을 보낸다. 401이면 해당 세션만 지우고 재인증한 뒤 한 번 재요청한다.
+   다른 서버로 비밀번호와 토큰을 전달하지 않는다. SDK가 Transport를 감싸므로 HTTP 클라이언트를 복사해 전달한다.
+   기본 타임아웃 15초와 keep-alive 비활성화 설정을 유지한다.
+4. `json.Number`로 큰 정수를 보존한다. 목록은 `items`, `records`, 최상위 배열을 처리한다.
+   단건 객체의 동명 키는 데이터다. 필드 제한은 응답에도 적용한다.
+   컬렉션 정의를 읽을 때 `fields`를 우선하고 없으면 구형 `schema`를 확인한다. 원본 출력은 보존한다.
+5. `AuthError`와 `APIError`로 오류를 분류한다. 서버의 응답 본문이나 인증 정보를 그대로 진단에 넣지 않는다.
 
 ## 업데이트 시 주의사항
 - 인증 에러 판정 방식이 바뀌면 `mapSDKError()`가 먼저 깨질 수 있다.
@@ -50,3 +51,12 @@
 3. collections 조회와 records 조회를 확인한다.
 4. 네트워크 오류와 인증 오류가 기존과 같은 오류 타입으로 매핑되는지 확인한다.
 5. 사용자에게 노출되는 에러 메시지 계약이 바뀌지 않았는지 확인한다.
+
+## 인증과 응답의 경계
+
+인증 POST는 같은 호스트에서도 리디렉션을 따르지 않는다. 최초 인증 경로에서 직접 받은 404만 경로 전환을 허용한다.
+토큰을 사용하는 GET은 스킴·호스트·포트와 이스케이프된 API 경로가 같을 때만 리디렉션을 따른다.
+경로 끝의 슬래시 하나는 허용한다. 동일 호스트에서 경로별로 분리된 서버에는 토큰을 전달하지 않는다.
+목록에서 배열이 없거나 객체가 아닌 원소가 있으면 전체 조회를 실패 처리한다. 단건의 동명 필드는 그대로 유지한다.
+빈 페이지의 열 선택에는 이미 가져온 컬렉션의 `fields` 또는 구형 `schema`를 사용한다. 별도 요청은 보내지 않는다.
+표와 파일 출력은 안전한 정수 범위 안에서 기존 숫자 표기법을 유지하고 큰 정수는 원문을 보존한다.

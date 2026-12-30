@@ -280,7 +280,8 @@ func (d *Dispatcher) fetchCollections(ctx context.Context, target pbSession) (po
 	if err != nil {
 		return pocketbase.QueryResult{}, err
 	}
-	return pocketbase.ParseItemsResult(payload), nil
+	result, err := pocketbase.ParseItemsResult(payload)
+	return result, mapPBError(err, target.SU.Alias, target.DB.Alias)
 }
 
 func (d *Dispatcher) fetchRecords(ctx context.Context, target pbSession, state RecordsQueryState) (pocketbase.QueryResult, error) {
@@ -288,7 +289,8 @@ func (d *Dispatcher) fetchRecords(ctx context.Context, target pbSession, state R
 	if err != nil {
 		return pocketbase.QueryResult{}, err
 	}
-	return pocketbase.ParseItemsResult(payload), nil
+	result, err := pocketbase.ParseItemsResult(payload)
+	return result, mapPBError(err, target.SU.Alias, target.DB.Alias)
 }
 
 func (d *Dispatcher) getJSONWithAuth(ctx context.Context, target pbSession, endpoint string, query map[string]string) (map[string]any, error) {

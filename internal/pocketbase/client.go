@@ -1,15 +1,13 @@
 package pocketbase
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
+	"sync"
 	"time"
 
 	pbclient "github.com/mrchypark/pocketbase-client"
@@ -17,6 +15,11 @@ import (
 
 type Client struct {
 	httpClient *http.Client
+	now        func() time.Time
+
+	mu       sync.Mutex
+	sessions map[aliases]*session
+	routes   map[string]string
 }
 
 func NewClient() *Client {
@@ -102,84 +105,31 @@ func IsNetworkError(err error) bool {
 	return errors.As(err, &urlErr)
 }
 
-func (c *Client) Authenticate(ctx context.Context, baseURL, email, password string) (string, error) {
-	sdkClient := c.newSDKClient(baseURL)
-	payload := map[string]string{"identity": email, "password": password}
-	targets := []string{
-		"/api/collections/_superusers/auth-with-password",
-		"/api/admins/auth-with-password",
-	}
-
-	var lastErr error
-	for _, endpoint := range targets {
-		u, err := joinURL(baseURL, endpoint)
-		if err != nil {
-			return "", err
-		}
-		var response map[string]any
-		if err := sdkClient.Send(ctx, http.MethodPost, u, payload, &response); err != nil {
-			mapped := mapSDKError(err)
-			var authErr *AuthError
-			if errors.As(mapped, &authErr) {
-				return "", mapped
-			}
-			lastErr = mapped
-			continue
-		}
-		token, _ := response["token"].(string)
-		if strings.TrimSpace(token) == "" {
-			lastErr = errors.New("authentication token is empty")
-			continue
-		}
-		return token, nil
-	}
-	if lastErr == nil {
-		lastErr = errors.New("authentication failed")
-	}
-	return "", lastErr
-}
-
-func (c *Client) GetJSON(ctx context.Context, baseURL, token, endpoint string, query map[string]string) (map[string]any, error) {
-	u, err := joinURL(baseURL, endpoint)
-	if err != nil {
-		return nil, err
-	}
-
-	parsedURL, err := url.Parse(u)
-	if err != nil {
-		return nil, err
-	}
-	q := parsedURL.Query()
-	for k, v := range query {
-		if strings.TrimSpace(v) != "" {
-			q.Set(k, v)
-		}
-	}
-	parsedURL.RawQuery = q.Encode()
-
-	sdkClient := c.newSDKClient(baseURL)
-	if formatted := formatTokenForAuthorization(token); formatted != "" {
-		sdkClient.WithToken(formatted)
-	}
-
-	var raw json.RawMessage
-	if err := sdkClient.Send(ctx, http.MethodGet, parsedURL.String(), nil, &raw); err != nil {
-		return nil, mapSDKError(err)
-	}
-
-	var parsed map[string]any
-	if err := json.Unmarshal(raw, &parsed); err == nil {
-		return parsed, nil
-	}
-	var list []any
-	if err := json.Unmarshal(raw, &list); err == nil {
-		return map[string]any{"items": list}, nil
-	}
-	return nil, errors.New("unsupported pocketbase response body")
-}
-
 func (c *Client) newSDKClient(baseURL string) *pbclient.Client {
-	return pbclient.NewClient(baseURL, pbclient.WithHTTPClient(c.httpClient))
+	// The SDK installs its auth transport by mutating the HTTP client. Only
+	// share the underlying transport so a token belongs to exactly one session.
+	httpClient := *c.httpClient
+	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// An auth redirect can replay the password or turn an unrelated
+		// endpoint's 404 into a second login attempt.
+		if via[0].Method == http.MethodPost {
+			return errors.New("PocketBase authentication redirect refused")
+		}
+		origin := via[0].URL
+		if !strings.EqualFold(origin.Scheme, req.URL.Scheme) || !strings.EqualFold(origin.Host, req.URL.Host) {
+			return errors.New("cross-origin PocketBase redirect refused")
+		}
+		// A proxy can serve separate PocketBase instances on one host.
+		// Permit a trailing slash, but never forward a token to another path.
+		if strings.TrimSuffix(origin.EscapedPath(), "/") != strings.TrimSuffix(req.URL.EscapedPath(), "/") {
+			return errors.New("PocketBase endpoint redirect refused")
+		}
+		if len(via) >= 10 {
+			return errors.New("too many PocketBase redirects")
+		}
+		return nil
+	}
+	return pbclient.NewClient(baseURL, pbclient.WithHTTPClient(&httpClient))
 }
 
 func mapSDKError(err error) error {
@@ -190,18 +140,24 @@ func mapSDKError(err error) error {
 	if !errors.As(err, &pbErr) {
 		return err
 	}
-	if pbErr.IsAuth() || pbclient.IsAuthenticationFailed(err) {
+	// The SDK uses the raw body as a fallback message. Only its known
+	// message aliases are safe to include in user-facing diagnostics.
+	var message string
+	if pbErr.Code != "" {
+		message = strings.TrimSpace(pbErr.Message)
+	}
+	if pbErr.IsAuth() || (pbErr.Status == http.StatusBadRequest && pbclient.IsAuthenticationFailed(err)) {
 		return &AuthError{
 			Status:  pbErr.Status,
 			Code:    pbErr.Code,
-			Message: strings.TrimSpace(pbErr.Message),
+			Message: message,
 			Cause:   err,
 		}
 	}
 	return &APIError{
 		Status:  pbErr.Status,
 		Code:    pbErr.Code,
-		Message: strings.TrimSpace(pbErr.Message),
+		Message: message,
 		Cause:   err,
 	}
 }
@@ -218,10 +174,24 @@ func formatTokenForAuthorization(token string) string {
 }
 
 func joinURL(baseURL, endpoint string) (string, error) {
-	base, err := url.Parse(baseURL)
+	u, err := endpointURL(baseURL, endpoint)
 	if err != nil {
 		return "", err
 	}
-	base.Path = path.Join(base.Path, strings.TrimPrefix(endpoint, "/"))
-	return base.String(), nil
+	return u.String(), nil
+}
+
+func endpointURL(baseURL, endpoint string) (*url.URL, error) {
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	// Both pieces may already have escaped slashes. Assigning escaped text
+	// to Path directly would send %252F instead of %2F.
+	base.RawPath = strings.TrimRight(base.EscapedPath(), "/") + "/" + strings.TrimLeft(endpoint, "/")
+	base.Path, err = url.PathUnescape(base.RawPath)
+	if err != nil {
+		return nil, err
+	}
+	return base, nil
 }
