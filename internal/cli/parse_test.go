@@ -17,4 +17,3 @@ func TestParseCommandLinePreservesInnerQuotesInToken(t *testing.T) {
 		t.Fatalf("tokens mismatch: got=%q want=%q", got, want)
 	}
 }
-

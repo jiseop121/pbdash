@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 type DispatcherConfig struct {
@@ -38,12 +38,12 @@ type authCacheEntry struct {
 type Dispatcher struct {
 	stdout   io.Writer
 	version  string
-	dbStore  *storage.DBStore
-	suStore  *storage.SuperuserStore
-	ctxStore *storage.ContextStore
+	dbStore  *config.DBStore
+	suStore  *config.SuperuserStore
+	ctxStore *config.ContextStore
 	pbClient *pocketbase.Client
 
-	saveSavedContext  func(storage.Context) error
+	saveSavedContext  func(config.Context) error
 	clearSavedContext func() error
 
 	sessionCtx commandContext
@@ -62,12 +62,12 @@ type Dispatcher struct {
 }
 
 func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
-	ctxStore := storage.NewContextStore(cfg.DataDir)
+	ctxStore := config.NewContextStore(cfg.DataDir)
 	d := &Dispatcher{
 		stdout:      cfg.Stdout,
 		version:     cfg.Version,
-		dbStore:     storage.NewDBStore(cfg.DataDir),
-		suStore:     storage.NewSuperuserStore(cfg.DataDir),
+		dbStore:     config.NewDBStore(cfg.DataDir),
+		suStore:     config.NewSuperuserStore(cfg.DataDir),
 		ctxStore:    ctxStore,
 		pbClient:    pocketbase.NewClient(),
 		authCache:   map[authCacheKey]authCacheEntry{},

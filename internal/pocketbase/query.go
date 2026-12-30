@@ -3,8 +3,6 @@ package pocketbase
 import (
 	"fmt"
 	"net/url"
-	"sort"
-	"strings"
 )
 
 type PageMeta struct {
@@ -45,19 +43,6 @@ func BuildRecordsEndpoint(collection string) string {
 
 func BuildRecordEndpoint(collection, id string) string {
 	return fmt.Sprintf("/api/collections/%s/records/%s", url.PathEscape(collection), url.PathEscape(id))
-}
-
-func ValidateFormat(format string) (string, error) {
-	if strings.TrimSpace(format) == "" {
-		return "table", nil
-	}
-	format = strings.ToLower(format)
-	switch format {
-	case "table", "csv", "markdown":
-		return format, nil
-	default:
-		return "", fmt.Errorf("unsupported format %q", format)
-	}
 }
 
 func extractRows(payload map[string]any) []map[string]any {
@@ -118,43 +103,5 @@ func intFromAny(v any) int {
 		return int(t)
 	default:
 		return 0
-	}
-}
-
-func CollectColumns(rows []map[string]any) []string {
-	keys := map[string]struct{}{}
-	for _, row := range rows {
-		for k := range row {
-			keys[k] = struct{}{}
-		}
-	}
-	cols := make([]string, 0, len(keys))
-	for k := range keys {
-		cols = append(cols, k)
-	}
-	sort.Slice(cols, func(i, j int) bool {
-		if cols[i] == cols[j] {
-			return false
-		}
-		pi := columnPriority(cols[i])
-		pj := columnPriority(cols[j])
-		if pi != pj {
-			return pi < pj
-		}
-		return cols[i] < cols[j]
-	})
-	return cols
-}
-
-func columnPriority(col string) int {
-	switch col {
-	case "id":
-		return 0
-	case "title":
-		return 1
-	case "created":
-		return 2
-	default:
-		return 3
 	}
 }

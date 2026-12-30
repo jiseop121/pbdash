@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/jiseop121/pbdash/internal/storage"
+	"github.com/jiseop121/pbdash/internal/config"
 )
 
 func TestDispatcherUpdateDBAliasCascadesSuperusersAndContext(t *testing.T) {
@@ -88,7 +88,7 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	require.NoError(t, d.persistSavedContext(d.sessionCtx))
 
 	saveCalls := 0
-	d.saveSavedContext = func(ctx storage.Context) error {
+	d.saveSavedContext = func(ctx config.Context) error {
 		saveCalls++
 		if saveCalls == 1 {
 			return errors.New("boom")
@@ -123,7 +123,7 @@ func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 	require.NoError(t, d.persistSavedContext(d.sessionCtx))
 
 	saveCalls := 0
-	d.saveSavedContext = func(ctx storage.Context) error {
+	d.saveSavedContext = func(ctx config.Context) error {
 		saveCalls++
 		if saveCalls == 1 {
 			return errors.New("boom")

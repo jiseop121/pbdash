@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -22,10 +23,10 @@ func (s RecordsQueryState) QueryParams() map[string]string {
 		query["filter"] = s.Filter
 	}
 	if s.Page > 0 {
-		query["page"] = intToString(s.Page)
+		query["page"] = strconv.Itoa(s.Page)
 	}
 	if s.PerPage > 0 {
-		query["perPage"] = intToString(s.PerPage)
+		query["perPage"] = strconv.Itoa(s.PerPage)
 	}
 	if len(s.Fields) > 0 {
 		query["fields"] = strings.Join(s.Fields, ",")

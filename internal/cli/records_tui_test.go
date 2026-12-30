@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 func TestNavigatorTUIHandleKeySupportsArrowHorizontalNavigation(t *testing.T) {
@@ -54,7 +54,7 @@ func TestNavigatorTUIArrowHorizontalNavigationBounds(t *testing.T) {
 }
 
 func TestPickPreferredSuperuser(t *testing.T) {
-	candidates := []storage.Superuser{
+	candidates := []config.Superuser{
 		{DBAlias: "dev", Alias: "ops", Email: "ops@example.com"},
 		{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
 	}
@@ -78,8 +78,8 @@ func TestPickPreferredSuperuser(t *testing.T) {
 func TestRunRecordsTUIUsesNavigatorRunner(t *testing.T) {
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 	session := pbSession{
-		DB: storage.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
-		SU: storage.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
+		DB: config.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
+		SU: config.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
 	}
 	state := RecordsQueryState{Collection: "posts", Page: 2}
 
@@ -200,7 +200,7 @@ func TestNavigatorTUIRefreshShortcutRestoresMainFocus(t *testing.T) {
 	ui := newTestNavigatorTUI()
 	ui.dispatcher = dispatcher
 	ui.screen = screenDBList
-	ui.dbs = []storage.DB{{Alias: "stale", BaseURL: "http://stale"}}
+	ui.dbs = []config.DB{{Alias: "stale", BaseURL: "http://stale"}}
 	ui.setupViews()
 
 	ui.app.SetFocus(ui.detailView)
@@ -342,7 +342,7 @@ func TestScreenDBListBKey(t *testing.T) {
 	dispatcher := newTestDispatcherWithDB(t, "dev", "http://127.0.0.1:8090")
 	ui := newTestNavigatorTUIOnScreen(screenDBList)
 	ui.dispatcher = dispatcher
-	ui.dbs = []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
+	ui.dbs = []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
 	ui.setupViews()
 
 	// 'b' should be a no-op on screenDBList (no duplicate db-list modal)
@@ -453,14 +453,14 @@ func TestConsumeRuneCommandUKey(t *testing.T) {
 	tests := []struct {
 		name          string
 		screen        navigatorScreen
-		dbs           []storage.DB
+		dbs           []config.DB
 		wantConsumed  bool
 		wantModalPage string
 	}{
 		{
 			name:          "dbList/with-db/opens-superuser-list",
 			screen:        screenDBList,
-			dbs:           []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
+			dbs:           []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
 			wantConsumed:  true,
 			wantModalPage: "superuser-list",
 		},
@@ -473,13 +473,13 @@ func TestConsumeRuneCommandUKey(t *testing.T) {
 		{
 			name:         "superusers/ignored",
 			screen:       screenSuperusers,
-			dbs:          []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
+			dbs:          []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
 			wantConsumed: false,
 		},
 		{
 			name:          "collections/opens-superuser-list",
 			screen:        screenCollections,
-			dbs:           []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
+			dbs:           []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
 			wantConsumed:  true,
 			wantModalPage: "superuser-list",
 		},
@@ -515,7 +515,7 @@ func TestConsumeRuneCommandInlineDBListCRUD(t *testing.T) {
 	tests := []struct {
 		name          string
 		key           rune
-		dbs           []storage.DB
+		dbs           []config.DB
 		wantConsumed  bool
 		wantModalPage string
 	}{
@@ -528,7 +528,7 @@ func TestConsumeRuneCommandInlineDBListCRUD(t *testing.T) {
 		{
 			name:          "e/with-db/opens-db-edit",
 			key:           'e',
-			dbs:           []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
+			dbs:           []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
 			wantConsumed:  true,
 			wantModalPage: "db-edit",
 		},
@@ -540,7 +540,7 @@ func TestConsumeRuneCommandInlineDBListCRUD(t *testing.T) {
 		{
 			name:          "D/with-db/opens-confirm",
 			key:           'D',
-			dbs:           []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
+			dbs:           []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}},
 			wantConsumed:  true,
 			wantModalPage: "confirm",
 		},
@@ -577,7 +577,7 @@ func TestConsumeRuneCommandInlineSuperusersCRUD(t *testing.T) {
 	tests := []struct {
 		name          string
 		key           rune
-		superusers    []storage.Superuser
+		superusers    []config.Superuser
 		wantConsumed  bool
 		wantModalPage string
 	}{
@@ -590,7 +590,7 @@ func TestConsumeRuneCommandInlineSuperusersCRUD(t *testing.T) {
 		{
 			name:          "e/with-su/opens-superuser-edit",
 			key:           'e',
-			superusers:    []storage.Superuser{{DBAlias: "dev", Alias: "root", Email: "root@example.com"}},
+			superusers:    []config.Superuser{{DBAlias: "dev", Alias: "root", Email: "root@example.com"}},
 			wantConsumed:  true,
 			wantModalPage: "superuser-edit",
 		},
@@ -602,7 +602,7 @@ func TestConsumeRuneCommandInlineSuperusersCRUD(t *testing.T) {
 		{
 			name:          "D/with-su/opens-confirm",
 			key:           'D',
-			superusers:    []storage.Superuser{{DBAlias: "dev", Alias: "root", Email: "root@example.com"}},
+			superusers:    []config.Superuser{{DBAlias: "dev", Alias: "root", Email: "root@example.com"}},
 			wantConsumed:  true,
 			wantModalPage: "confirm",
 		},
@@ -618,8 +618,8 @@ func TestConsumeRuneCommandInlineSuperusersCRUD(t *testing.T) {
 			ui := newTestNavigatorTUIOnScreen(screenSuperusers)
 			ui.dispatcher = dispatcher
 			ui.hasSession = true
-			ui.session = pbSession{DB: storage.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
-			ui.dbs = []storage.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
+			ui.session = pbSession{DB: config.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
+			ui.dbs = []config.DB{{Alias: "dev", BaseURL: "http://127.0.0.1:8090"}}
 			ui.superusers = tt.superusers
 			ui.setupViews()
 
@@ -671,7 +671,7 @@ func TestEmptyDetailText(t *testing.T) {
 		{
 			name:    "superusers/with-db",
 			screen:  screenSuperusers,
-			session: pbSession{DB: storage.DB{Alias: "dev"}},
+			session: pbSession{DB: config.DB{Alias: "dev"}},
 			want:    "No superusers for 'dev'. Press [n[] to add one.",
 		},
 		{
@@ -689,7 +689,7 @@ func TestEmptyDetailText(t *testing.T) {
 }
 
 func TestDBManagerStateSelectAlias(t *testing.T) {
-	manager := newDBManagerState([]storage.DB{
+	manager := newDBManagerState([]config.DB{
 		{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
 	})
 
@@ -743,7 +743,7 @@ func TestDBManagerStateRemoveRequiresSelection(t *testing.T) {
 func TestSuperuserManagerStateSelectAlias(t *testing.T) {
 	manager := superuserManagerState{
 		selectedDB: "dev",
-		superusers: []storage.Superuser{
+		superusers: []config.Superuser{
 			{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
 		},
 	}
@@ -759,7 +759,7 @@ func TestSuperuserManagerStateSelectAlias(t *testing.T) {
 }
 
 func TestNewSuperuserManagerStateFallsBackToFirstDB(t *testing.T) {
-	manager := newSuperuserManagerState([]storage.DB{
+	manager := newSuperuserManagerState([]config.DB{
 		{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
 		{Alias: "prod", BaseURL: "https://pb.example.com"},
 	}, "")
@@ -772,8 +772,8 @@ func TestNavigatorTUIRetargetAliasesAfterRename(t *testing.T) {
 	ui := &navigatorTUI{
 		hasSession: true,
 		session: pbSession{
-			DB: storage.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
-			SU: storage.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
+			DB: config.DB{Alias: "dev", BaseURL: "http://127.0.0.1:8090"},
+			SU: config.Superuser{DBAlias: "dev", Alias: "root", Email: "root@example.com"},
 		},
 	}
 
@@ -838,7 +838,7 @@ func newTestDispatcherWithDB(t *testing.T, alias, baseURL string) *Dispatcher {
 	return dispatcher
 }
 
-func newTestDispatcherWithDBs(t *testing.T, dbs []storage.DB) *Dispatcher {
+func newTestDispatcherWithDBs(t *testing.T, dbs []config.DB) *Dispatcher {
 	t.Helper()
 	dispatcher := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: t.TempDir()})
 	for _, db := range dbs {

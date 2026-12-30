@@ -1,4 +1,4 @@
-package cli
+package output
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
@@ -13,14 +14,14 @@ import (
 )
 
 func RenderQueryResult(format, outPath string, result pocketbase.QueryResult) (string, error) {
-	normalized, err := validateOutputOptions(format, outPath)
+	normalized, err := ValidateOptions(format, outPath)
 	if err != nil {
 		return "", err
 	}
 
-	columns := pocketbase.CollectColumns(result.Rows)
+	columns := CollectColumns(result.Rows)
 	if normalized == "table" {
-		output := renderTable(columns, result.Rows)
+		output := RenderTable(columns, result.Rows)
 		if result.Meta != nil {
 			output = output + fmt.Sprintf("\npage=%d perPage=%d totalItems=%d totalPages=%d", result.Meta.Page, result.Meta.PerPage, result.Meta.TotalItems, result.Meta.TotalPages)
 		}
@@ -44,12 +45,12 @@ func RenderQueryResult(format, outPath string, result pocketbase.QueryResult) (s
 }
 
 func RenderTableRows(rows []map[string]any) string {
-	cols := pocketbase.CollectColumns(rows)
-	return renderTable(cols, rows)
+	cols := CollectColumns(rows)
+	return RenderTable(cols, rows)
 }
 
-func validateOutputOptions(format, out string) (string, error) {
-	normalized, err := pocketbase.ValidateFormat(format)
+func ValidateOptions(format, out string) (string, error) {
+	normalized, err := ValidateFormat(format)
 	if err != nil {
 		return "", apperr.Invalid("Unsupported output format.", "Use one of: table, csv, markdown.")
 	}
@@ -62,7 +63,7 @@ func validateOutputOptions(format, out string) (string, error) {
 	return normalized, nil
 }
 
-func renderTable(columns []string, rows []map[string]any) string {
+func RenderTable(columns []string, rows []map[string]any) string {
 	if len(columns) == 0 {
 		columns = []string{"result"}
 	}
@@ -78,7 +79,7 @@ func renderTable(columns []string, rows []map[string]any) string {
 	for i, row := range rows {
 		grid[i] = make([]string, len(columns))
 		for j, col := range columns {
-			cell := formatValue(row[col])
+			cell := FormatValue(row[col])
 			grid[i][j] = cell
 			if len(cell) > widths[j] {
 				widths[j] = len(cell)
@@ -129,7 +130,7 @@ func renderCSV(columns []string, rows []map[string]any) (string, error) {
 	for _, row := range rows {
 		record := make([]string, len(columns))
 		for i, col := range columns {
-			record[i] = formatValue(row[col])
+			record[i] = FormatValue(row[col])
 		}
 		if err := writer.Write(record); err != nil {
 			return "", err
@@ -160,7 +161,7 @@ func renderMarkdown(columns []string, rows []map[string]any) string {
 	for _, row := range rows {
 		cells := make([]string, len(columns))
 		for i, col := range columns {
-			cells[i] = strings.ReplaceAll(formatValue(row[col]), "|", "\\|")
+			cells[i] = strings.ReplaceAll(FormatValue(row[col]), "|", "\\|")
 		}
 		b.WriteString("| ")
 		b.WriteString(strings.Join(cells, " | "))
@@ -169,7 +170,7 @@ func renderMarkdown(columns []string, rows []map[string]any) string {
 	return b.String()
 }
 
-func formatValue(v any) string {
+func FormatValue(v any) string {
 	if v == nil {
 		return ""
 	}
@@ -186,5 +187,56 @@ func formatValue(v any) string {
 			return fmt.Sprintf("%v", t)
 		}
 		return string(b)
+	}
+}
+
+func ValidateFormat(format string) (string, error) {
+	if strings.TrimSpace(format) == "" {
+		return "table", nil
+	}
+	format = strings.ToLower(format)
+	switch format {
+	case "table", "csv", "markdown":
+		return format, nil
+	default:
+		return "", fmt.Errorf("unsupported format %q", format)
+	}
+}
+
+func CollectColumns(rows []map[string]any) []string {
+	keys := map[string]struct{}{}
+	for _, row := range rows {
+		for k := range row {
+			keys[k] = struct{}{}
+		}
+	}
+	cols := make([]string, 0, len(keys))
+	for k := range keys {
+		cols = append(cols, k)
+	}
+	sort.Slice(cols, func(i, j int) bool {
+		if cols[i] == cols[j] {
+			return false
+		}
+		pi := columnPriority(cols[i])
+		pj := columnPriority(cols[j])
+		if pi != pj {
+			return pi < pj
+		}
+		return cols[i] < cols[j]
+	})
+	return cols
+}
+
+func columnPriority(col string) int {
+	switch col {
+	case "id":
+		return 0
+	case "title":
+		return 1
+	case "created":
+		return 2
+	default:
+		return 3
 	}
 }

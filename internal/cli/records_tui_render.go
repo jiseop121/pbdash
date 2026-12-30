@@ -9,7 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"github.com/jiseop121/pbdash/internal/pocketbase"
+	"github.com/jiseop121/pbdash/internal/output"
 )
 
 func (ui *navigatorTUI) currentColumns() []string {
@@ -24,7 +24,7 @@ func (ui *navigatorTUI) currentColumns() []string {
 		if len(ui.recordsState.Fields) > 0 {
 			return ui.recordsState.Fields
 		}
-		cols := pocketbase.CollectColumns(ui.result.Rows)
+		cols := output.CollectColumns(ui.result.Rows)
 		if len(cols) == 0 {
 			return []string{"result"}
 		}
@@ -140,7 +140,7 @@ func (ui *navigatorTUI) renderRecordDetailScreen() {
 	ui.layout.ResizeItem(ui.detailView, 0, 1)
 	body, err := ui.recordDetailText()
 	if err != nil {
-		ui.detailView.SetText(formatValue(ui.recordDetail))
+		ui.detailView.SetText(output.FormatValue(ui.recordDetail))
 		return
 	}
 	ui.detailView.SetText(body)
@@ -158,7 +158,7 @@ func (ui *navigatorTUI) renderTable() {
 	}
 	for r, row := range rows {
 		for c, col := range cols {
-			ui.tableView.SetCell(r+1, c, tview.NewTableCell(formatValue(row[col])))
+			ui.tableView.SetCell(r+1, c, tview.NewTableCell(output.FormatValue(row[col])))
 		}
 	}
 	if len(rows) == 0 {
@@ -182,7 +182,7 @@ func (ui *navigatorTUI) renderDetail() {
 	}
 	body, err := json.MarshalIndent(row, "", "  ")
 	if err != nil {
-		ui.detailView.SetText(formatValue(row))
+		ui.detailView.SetText(output.FormatValue(row))
 		return
 	}
 	ui.detailView.SetText(string(body))
@@ -247,7 +247,6 @@ func (ui *navigatorTUI) emptyDetailText() string {
 		return "No data"
 	}
 }
-
 
 func (ui *navigatorTUI) shiftColumns(delta int) {
 	if ui.screen != screenRecords || delta == 0 {
@@ -387,7 +386,6 @@ func (ui *navigatorTUI) shouldShowDetailPane() bool {
 		ui.detailVisible
 }
 
-
 func (ui *navigatorTUI) focusMain() {
 	if ui.isModalOpen() || ui.app == nil {
 		return
@@ -400,7 +398,6 @@ func (ui *navigatorTUI) focusMain() {
 		ui.app.SetFocus(ui.tableView)
 	}
 }
-
 
 func (ui *navigatorTUI) setLoadingStatus() {
 	ui.statusMessage = "loading…"
@@ -418,10 +415,10 @@ func collectionName(row map[string]any) string {
 	if row == nil {
 		return ""
 	}
-	if name := strings.TrimSpace(formatValue(row["name"])); name != "" {
+	if name := strings.TrimSpace(output.FormatValue(row["name"])); name != "" {
 		return name
 	}
-	return strings.TrimSpace(formatValue(row["id"]))
+	return strings.TrimSpace(output.FormatValue(row["id"]))
 }
 
 func mergeColumns(observed map[string]struct{}, fresh []string) []string {
@@ -437,4 +434,3 @@ func mergeColumns(observed map[string]struct{}, fresh []string) []string {
 	})
 	return cols
 }
-

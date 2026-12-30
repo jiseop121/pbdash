@@ -3,14 +3,15 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/jiseop121/pbdash/internal/output"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
+	"github.com/jiseop121/pbdash/internal/config"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
-	"github.com/jiseop121/pbdash/internal/storage"
 )
 
 const (
@@ -21,28 +22,28 @@ const (
 type navigatorScreen string
 
 const (
-	screenDBList      navigatorScreen = "dbs"
-	screenSuperusers  navigatorScreen = "superusers"
-	screenCollections navigatorScreen = "collections"
-	screenRecords     navigatorScreen = "records"
+	screenDBList       navigatorScreen = "dbs"
+	screenSuperusers   navigatorScreen = "superusers"
+	screenCollections  navigatorScreen = "collections"
+	screenRecords      navigatorScreen = "records"
 	screenRecordDetail navigatorScreen = "record-detail"
 )
 
 type navigatorRoute struct {
-	screen    navigatorScreen
+	screen     navigatorScreen
 	session    pbSession
 	hasSession bool
-	state     RecordsQueryState
+	state      RecordsQueryState
 }
 
 type navigatorTUI struct {
 	dispatcher *Dispatcher
 	ctx        context.Context
 
-	app    *tview.Application
-	stop   func()
-	pages  *tview.Pages
-	layout *tview.Flex
+	app        *tview.Application
+	stop       func()
+	pages      *tview.Pages
+	layout     *tview.Flex
 	termScreen tcell.Screen
 
 	statusView *tview.TextView
@@ -52,10 +53,10 @@ type navigatorTUI struct {
 
 	screen      navigatorScreen
 	history     []navigatorScreen
-	hasSession   bool
-	session      pbSession
-	dbs         []storage.DB
-	superusers  []storage.Superuser
+	hasSession  bool
+	session     pbSession
+	dbs         []config.DB
+	superusers  []config.Superuser
 	collections []map[string]any
 
 	recordsState  RecordsQueryState
@@ -71,22 +72,22 @@ type navigatorTUI struct {
 }
 
 type dbManagerState struct {
-	items         []storage.DB
+	items         []config.DB
 	selectedAlias string
 }
 
 type superuserManagerState struct {
-	dbs           []storage.DB
+	dbs           []config.DB
 	selectedDB    string
-	superusers    []storage.Superuser
+	superusers    []config.Superuser
 	selectedAlias string
 }
 
-func newDBManagerState(items []storage.DB) dbManagerState {
+func newDBManagerState(items []config.DB) dbManagerState {
 	return dbManagerState{items: items}
 }
 
-func (m *dbManagerState) selectAlias(value string) (storage.DB, bool) {
+func (m *dbManagerState) selectAlias(value string) (config.DB, bool) {
 	m.selectedAlias = normalizeManagerSelection(value)
 	return findDB(m.items, m.selectedAlias)
 }
@@ -109,7 +110,7 @@ func (m dbManagerState) remove(dispatcher *Dispatcher) error {
 	return dispatcher.removeDBAlias(m.selectedAlias)
 }
 
-func (m *superuserManagerState) selectAlias(value string) (storage.Superuser, bool) {
+func (m *superuserManagerState) selectAlias(value string) (config.Superuser, bool) {
 	m.selectedAlias = normalizeManagerSelection(value)
 	return findSuperuser(m.superusers, m.selectedAlias)
 }
@@ -138,10 +139,10 @@ func (d *Dispatcher) RunRecordsTUI(ctx context.Context, session pbSession, state
 
 func (d *Dispatcher) runRecordsTUI(ctx context.Context, session pbSession, state RecordsQueryState) error {
 	return d.navigatorRunner(ctx, navigatorRoute{
-		screen:    screenRecords,
-		session:   session,
+		screen:     screenRecords,
+		session:    session,
 		hasSession: true,
-		state:     state,
+		state:      state,
 	})
 }
 
@@ -751,7 +752,7 @@ func (ui *navigatorTUI) fetchAndRenderRecords() error {
 }
 
 func (ui *navigatorTUI) observeColumns() {
-	fresh := pocketbase.CollectColumns(ui.result.Rows)
+	fresh := output.CollectColumns(ui.result.Rows)
 	mergeColumns(ui.observedCols, fresh)
 }
 
@@ -791,7 +792,7 @@ func (ui *navigatorTUI) syncLocalConfigState() error {
 		if found {
 			ui.session.SU = su
 		} else {
-			ui.session.SU = storage.Superuser{}
+			ui.session.SU = config.Superuser{}
 			if ui.screen == screenCollections || ui.screen == screenRecords {
 				ui.screen = screenSuperusers
 				ui.history = []navigatorScreen{screenDBList}
@@ -880,7 +881,7 @@ func (ui *navigatorTUI) updateSessionSuperuser(dbAlias, previousAlias, nextAlias
 	ui.session.SU.Alias = nextAlias
 }
 
-func pickPreferredSuperuser(dbAlias string, candidates []storage.Superuser, sessionCtx, savedCtx commandContext) (storage.Superuser, bool) {
+func pickPreferredSuperuser(dbAlias string, candidates []config.Superuser, sessionCtx, savedCtx commandContext) (config.Superuser, bool) {
 	if preferred, ok := matchContextSuperuser(dbAlias, candidates, sessionCtx); ok {
 		return preferred, true
 	}
@@ -890,23 +891,23 @@ func pickPreferredSuperuser(dbAlias string, candidates []storage.Superuser, sess
 	if len(candidates) == 1 {
 		return candidates[0], true
 	}
-	return storage.Superuser{}, false
+	return config.Superuser{}, false
 }
 
-func matchContextSuperuser(dbAlias string, candidates []storage.Superuser, ctx commandContext) (storage.Superuser, bool) {
+func matchContextSuperuser(dbAlias string, candidates []config.Superuser, ctx commandContext) (config.Superuser, bool) {
 	if !strings.EqualFold(strings.TrimSpace(ctx.DBAlias), strings.TrimSpace(dbAlias)) {
-		return storage.Superuser{}, false
+		return config.Superuser{}, false
 	}
 	alias := strings.TrimSpace(ctx.SuperuserAlias)
 	if alias == "" {
-		return storage.Superuser{}, false
+		return config.Superuser{}, false
 	}
 	for _, item := range candidates {
 		if strings.EqualFold(item.Alias, alias) {
 			return item, true
 		}
 	}
-	return storage.Superuser{}, false
+	return config.Superuser{}, false
 }
 
 func cloneRow(row map[string]any) map[string]any {
