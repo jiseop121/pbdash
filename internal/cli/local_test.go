@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestDispatcherUpdateDBAliasCascadesSuperusersAndContext(t *testing.T) {
 	require.NoError(t, err)
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
-	require.NoError(t, d.persistSavedContext(d.sessionCtx))
+	require.NoError(t, d.Execute(t.Context(), "context save"))
 
 	updated, err := d.updateDBAlias("dev", "prod", "https://pb.example.com")
 	require.NoError(t, err)
@@ -52,7 +53,11 @@ func TestDispatcherUpdateSuperuserKeepsPasswordWhenBlank(t *testing.T) {
 
 	assert.Equal(t, "admin", updated.Alias)
 	assert.Equal(t, "admin@example.com", updated.Email)
-	assert.Equal(t, "secret", updated.Password)
+	assert.Empty(t, updated.Password)
+	saved, ok, err := d.suStore.Find("dev", "admin")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "secret", saved.Password)
 	assert.Equal(t, "admin", d.sessionCtx.SuperuserAlias)
 }
 
@@ -75,6 +80,19 @@ func TestDispatcherRemoveDBAliasRemovesSuperusers(t *testing.T) {
 	assert.Empty(t, items)
 }
 
+func failAfterStaging(t *testing.T, d *Dispatcher) {
+	t.Helper()
+	d.update = func(ctx context.Context, change func(*config.Tx) error) error {
+		return d.store.Update(ctx, func(tx *config.Tx) error {
+			require.NoError(t, change(tx))
+			staged, _, err := tx.Context.Load()
+			require.NoError(t, err)
+			require.NotEqual(t, d.savedCtx, staged)
+			return errors.New("fail before commit")
+		})
+	}
+}
+
 func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	dataDir := t.TempDir()
 	d := NewDispatcher(DispatcherConfig{Stdout: bytes.NewBuffer(nil), Version: "test", DataDir: dataDir})
@@ -85,16 +103,9 @@ func TestDispatcherUpdateDBAliasRollsBackOnSavedContextFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
-	require.NoError(t, d.persistSavedContext(d.sessionCtx))
+	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	saveCalls := 0
-	d.saveSavedContext = func(ctx config.Context) error {
-		saveCalls++
-		if saveCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Save(ctx)
-	}
+	failAfterStaging(t, d)
 
 	_, err = d.updateDBAlias("dev", "prod", "https://pb.example.com")
 	require.Error(t, err)
@@ -120,16 +131,9 @@ func TestDispatcherUpdateSuperuserRollsBackOnSavedContextFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
-	require.NoError(t, d.persistSavedContext(d.sessionCtx))
+	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	saveCalls := 0
-	d.saveSavedContext = func(ctx config.Context) error {
-		saveCalls++
-		if saveCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Save(ctx)
-	}
+	failAfterStaging(t, d)
 
 	_, err = d.updateSuperuser("dev", "root", "admin", "admin@example.com", "")
 	require.Error(t, err)
@@ -151,16 +155,9 @@ func TestDispatcherRemoveDBAliasRollsBackOnSavedContextClearFailure(t *testing.T
 	require.NoError(t, err)
 
 	d.sessionCtx = commandContext{DBAlias: "dev", SuperuserAlias: "root"}
-	require.NoError(t, d.persistSavedContext(d.sessionCtx))
+	require.NoError(t, d.Execute(t.Context(), "context save"))
 
-	clearCalls := 0
-	d.clearSavedContext = func() error {
-		clearCalls++
-		if clearCalls == 1 {
-			return errors.New("boom")
-		}
-		return d.ctxStore.Clear()
-	}
+	failAfterStaging(t, d)
 
 	err = d.removeDBAlias("dev")
 	require.Error(t, err)

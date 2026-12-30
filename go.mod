@@ -7,6 +7,7 @@ require (
 	github.com/gdamore/tcell/v2 v2.13.8
 	github.com/mrchypark/pocketbase-client v0.3.9
 	github.com/rivo/tview v0.42.0
+	golang.org/x/sys v0.41.0
 	golang.org/x/term v0.40.0
 )
 
@@ -23,7 +24,6 @@ require (
 	github.com/stretchr/testify v1.10.0 // indirect
 	github.com/tmaxmax/go-sse v0.11.0 // indirect
 	golang.org/x/sync v0.18.0 // indirect
-	golang.org/x/sys v0.41.0 // indirect
 	golang.org/x/text v0.31.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

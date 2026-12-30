@@ -14,10 +14,12 @@ const (
 )
 
 type Error struct {
-	Kind    Kind
-	Message string
-	Hint    string
-	Cause   error
+	Kind      Kind   `json:"kind"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Hint      string `json:"hint"`
+	Retryable bool   `json:"retryable"`
+	Cause     error  `json:"-"`
 }
 
 func (e *Error) Error() string {
@@ -35,8 +37,11 @@ func (e *Error) Unwrap() error {
 }
 
 func New(kind Kind, message, hint string, cause error) *Error {
-	return &Error{Kind: kind, Message: message, Hint: hint, Cause: cause}
+	return &Error{Kind: kind, Code: string(kind), Message: message, Hint: hint, Cause: cause}
 }
+
+func (e *Error) WithCode(code string) *Error { e.Code = code; return e }
+func (e *Error) Temporary() *Error           { e.Retryable = true; return e }
 
 func Invalid(message, hint string) *Error {
 	return New(InvalidArgs, message, hint, nil)

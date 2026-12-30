@@ -5,217 +5,167 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/jiseop121/pbdash/internal/apperr"
 	"github.com/jiseop121/pbdash/internal/config"
+	"github.com/jiseop121/pbdash/internal/output"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
 )
 
 type DispatcherConfig struct {
-	Stdout  io.Writer
-	Version string
-	DataDir string
+	Context                 context.Context
+	Stdin                   io.Reader
+	Stdout, Stderr          io.Writer
+	Version, DataDir        string
+	Machine, Script, Direct bool
 }
 
-type commandContext struct {
-	DBAlias        string
-	SuperuserAlias string
-}
-
-type authCacheKey struct {
-	dbAlias string
-	suAlias string
-}
-
-type authCacheEntry struct {
-	token     string
-	expiresAt time.Time
-	hasExpiry bool
-}
+type commandContext = config.Context
 
 type Dispatcher struct {
-	stdout   io.Writer
-	version  string
-	dbStore  *config.DBStore
-	suStore  *config.SuperuserStore
-	ctxStore *config.ContextStore
-	pbClient *pocketbase.Client
-
-	saveSavedContext  func(config.Context) error
-	clearSavedContext func() error
-
-	sessionCtx commandContext
-	savedCtx   commandContext
-	hasSaved   bool
-
-	isREPL bool
-	isTTY  bool
-
-	authCache map[authCacheKey]authCacheEntry
-	now       func() time.Time
-
-	navigatorRunner func(context.Context, navigatorRoute) error
-
-	startupErrs []error
+	stdin                                    io.Reader
+	stdout, stderr                           io.Writer
+	version                                  string
+	store                                    *config.Store
+	dbStore                                  *config.DBStore
+	suStore                                  *config.SuperuserStore
+	pbClient                                 *pocketbase.Client
+	update                                   func(context.Context, func(*config.Tx) error) error
+	sessionCtx, savedCtx                     commandContext
+	hasSaved, isREPL, isTTY, machine, script bool
+	navigatorRunner                          func(context.Context, navigatorRoute) error
+	startupErrs                              []error
 }
 
 func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
-	ctxStore := config.NewContextStore(cfg.DataDir)
+	store := config.NewStore(cfg.DataDir)
 	d := &Dispatcher{
-		stdout:      cfg.Stdout,
-		version:     cfg.Version,
-		dbStore:     config.NewDBStore(cfg.DataDir),
-		suStore:     config.NewSuperuserStore(cfg.DataDir),
-		ctxStore:    ctxStore,
-		pbClient:    pocketbase.NewClient(),
-		authCache:   map[authCacheKey]authCacheEntry{},
-		now:         time.Now,
-		startupErrs: make([]error, 0),
+		stdin: cfg.Stdin, stdout: cfg.Stdout, stderr: cfg.Stderr, version: cfg.Version,
+		machine: cfg.Machine, script: cfg.Script,
+		store: store, dbStore: store.Databases(), suStore: store.Accounts(),
+		update: store.Update, pbClient: pocketbase.NewClient(),
 	}
-	d.saveSavedContext = ctxStore.Save
-	d.clearSavedContext = ctxStore.Clear
-	d.navigatorRunner = func(ctx context.Context, route navigatorRoute) error {
-		return d.runNavigatorTUI(ctx, route)
+	d.navigatorRunner = d.runNavigatorTUI
+	ctx := cfg.Context
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if saved, ok, err := d.ctxStore.Load(); err == nil && ok {
-		d.savedCtx = commandContext{DBAlias: saved.DBAlias, SuperuserAlias: saved.SuperuserAlias}
-		d.hasSaved = true
-	} else if err != nil {
-		ctxPath := filepath.Join(cfg.DataDir, "context.json")
-		d.startupErrs = append(d.startupErrs, apperr.RuntimeErr(
-			"Could not load saved default context.",
-			fmt.Sprintf("Fix or remove %q, then retry.", ctxPath),
-			err,
-		))
+	// Legacy modes report a damaged default even for help/version. Machine
+	// commands load it with their own snapshot, after argument validation.
+	if !d.machine && !cfg.Direct {
+		err := d.store.View(ctx, func(tx *config.Tx) error {
+			saved, ok, err := tx.Context.Load()
+			d.savedCtx, d.hasSaved = saved, ok
+			if err != nil {
+				d.startupErrs = append(d.startupErrs, apperr.RuntimeErr(defaultWarning, fmt.Sprintf("Fix or remove %q, then retry.", filepath.Join(cfg.DataDir, "context.json")), err).WithCode("default_unreadable"))
+			}
+			return nil
+		})
+		if err != nil {
+			d.startupErrs = append(d.startupErrs, mapStoreError(err))
+		}
 	}
 	return d
 }
-
-func (d *Dispatcher) StartupErrors() []error {
-	if len(d.startupErrs) == 0 {
-		return nil
-	}
-	out := make([]error, len(d.startupErrs))
-	copy(out, d.startupErrs)
-	return out
-}
-
-func (d *Dispatcher) SetTerminal(isTTY bool) {
-	d.isTTY = isTTY
-}
-
-func (d *Dispatcher) SetREPLRuntime(isREPL bool) {
-	d.isREPL = isREPL
-}
-
-func (d *Dispatcher) HasTTY() bool {
-	return d.isTTY
-}
-
-func (d *Dispatcher) IsInteractiveTTY() bool {
-	return d.isREPL && d.isTTY
-}
-
+func (d *Dispatcher) StartupErrors() []error { return d.startupErrs }
+func (d *Dispatcher) SetTerminal(v bool)     { d.isTTY = v }
+func (d *Dispatcher) SetREPLRuntime(v bool)  { d.isREPL = v }
+func (d *Dispatcher) HasTTY() bool           { return d.isTTY }
+func (d *Dispatcher) IsInteractiveTTY() bool { return d.isREPL && d.isTTY }
 func (d *Dispatcher) RunNavigator(ctx context.Context) error {
 	return d.navigatorRunner(ctx, navigatorRoute{})
 }
 
 func (d *Dispatcher) Execute(ctx context.Context, line string) error {
-	tokens, err := ParseCommandLine(line)
-	if err != nil {
-		return apperr.Invalid("Could not parse command line.", "Check quotes and escape characters.")
-	}
-	if len(tokens) == 0 {
-		return nil
-	}
-	if tokens[0] == "pbdash" {
-		tokens = tokens[1:]
-		if len(tokens) == 0 {
-			return nil
+	return d.print(d.RunLine(ctx, line))
+}
+func (d *Dispatcher) ExecuteArgs(ctx context.Context, args []string) error {
+	return d.print(d.RunArgs(ctx, args))
+}
+func (d *Dispatcher) print(result output.Result, err error) error {
+	if err == nil && result.Text != "" {
+		if _, err = fmt.Fprintln(d.stdout, result.Text); err != nil {
+			return apperr.RuntimeErr("Could not write command output.", "", err)
 		}
 	}
-
-	switch tokens[0] {
-	case "help":
-		d.printHelp()
-		return nil
-	case "version":
-		_, _ = fmt.Fprintln(d.stdout, d.version)
-		return nil
-	case "ui":
-		return apperr.Invalid("Web UI is under development.", "")
-	case "db":
-		return d.execDB(argsAfterHead(tokens))
-	case "superuser":
-		return d.execSuperuser(argsAfterHead(tokens))
-	case "context":
-		return d.execContext(argsAfterHead(tokens))
-	case "api":
-		return d.execAPI(ctx, argsAfterHead(tokens))
-	case "exit", "quit":
-		return ErrExitRequested
-	default:
-		return apperr.Invalid("Unknown command `"+tokens[0]+"`.", "Run `help` to see available commands.")
+	return err
+}
+func (d *Dispatcher) RunLine(ctx context.Context, line string) (output.Result, error) {
+	args, err := ParseCommandLine(line)
+	if err != nil {
+		return output.Result{}, apperr.Invalid("Could not parse command line.", "Check quotes and escape characters.")
 	}
-}
-
-func argsAfterHead(tokens []string) []string {
-	if len(tokens) <= 1 {
-		return []string{}
+	if len(args) > 0 && args[0] == "pbdash" {
+		args = args[1:]
 	}
-	return tokens[1:]
+	if len(args) == 0 && !d.machine {
+		return output.Result{}, nil
+	}
+	return d.run(ctx, args, false)
+}
+func (d *Dispatcher) RunArgs(ctx context.Context, args []string) (output.Result, error) {
+	return d.run(ctx, args, true)
 }
 
-func (d *Dispatcher) printHelp() {
-	help := strings.TrimSpace(`pbdash command reference
-
-Run modes:
-  pbdash                         Start full-screen TUI mode.
-  pbdash -repl                   Start legacy REPL mode.
-  pbdash -c "<command>"          Run one command and exit.
-  pbdash <script-file>           Execute commands from a script file.
-  pbdash -ui                     Reserved for the future web UI (currently under development).
-
-Core commands:
-  version                         Print CLI version.
-  help                            Show available commands.
-
-DB commands:
-  db add --alias <dbAlias> --url <baseUrl>
-                                  Save a PocketBase base URL as a db alias.
-  db list                         List saved db aliases.
-  db remove --alias <dbAlias>     Remove a saved db alias.
-
-Superuser commands:
-  superuser add --db <dbAlias> --alias <superuserAlias> --email <email> --password <password>
-                                  Save superuser credentials for a db alias.
-  superuser list --db <dbAlias>   List superuser aliases for a db alias.
-  superuser remove --db <dbAlias> --alias <superuserAlias>
-                                  Remove a saved superuser alias.
-
-Context commands:
-  context show                    Show current session/saved target context.
-  context use --db <dbAlias> [--superuser <superuserAlias>]
-                                  Set active session target context.
-  context save                    Save current session context as default.
-  context clear                   Clear current session context.
-  context unsave                  Remove saved default context.
-
-API commands (read-only GET):
-  api collections --db <dbAlias> --superuser <superuserAlias> [--format table|csv|markdown] [--out <path>]
-                                  List collections from PocketBase.
-  api collection --db <dbAlias> --superuser <superuserAlias> --name <collectionName> [--format table|csv|markdown] [--out <path>]
-                                  Get one collection by name.
-  api records --db <dbAlias> --superuser <superuserAlias> --collection <collectionName> [--page <n>] [--per-page <n>] [--sort <expr>] [--filter <expr>] [--view auto|tui|table] [--format table|csv|markdown] [--out <path>]
-                                  List records with paging, sort, and filter options.
-  api record --db <dbAlias> --superuser <superuserAlias> --collection <collectionName> --id <recordId> [--format table|csv|markdown] [--out <path>]
-                                  Get one record by id.
-
-Output:
-  Default format is table.
-  csv/markdown requires --out <path>.
-  TUI view requires a TTY terminal.`)
-	_, _ = fmt.Fprintln(d.stdout, help)
+func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (output.Result, error) {
+	if len(args) == 0 {
+		return output.Result{}, unexpected()
+	}
+	if args[0] == "ui" {
+		return output.Result{}, apperr.Invalid("Web UI is under development.", "")
+	}
+	key := commandKey(args)
+	for _, c := range commands {
+		if c.Path != key {
+			continue
+		}
+		parts := strings.Fields(c.Path)
+		if len(args) < len(parts) || !slices.Equal(args[:len(parts)], parts) {
+			continue
+		}
+		if (d.machine && d.script && !c.Batch) || direct && !c.Direct {
+			return output.Result{}, unexpected()
+		}
+		o, err := parseOptions(c, args[len(parts):], d.machine && d.script, !direct && !d.machine)
+		if err != nil {
+			return output.Result{}, err
+		}
+		switch key {
+		case "exit", "quit":
+			return output.Result{}, ErrExitRequested
+		case "help", "version":
+			result := output.Result{Text: d.version, Data: map[string]string{"version": d.version}}
+			if key == "help" {
+				if d.machine {
+					result.Data = map[string]any{"commands": commands}
+				} else {
+					result.Text = helpText()
+				}
+			}
+			if d.machine {
+				err := d.store.View(ctx, func(tx *config.Tx) error {
+					if _, _, err := tx.Context.Load(); err != nil {
+						result.Warnings = []string{defaultWarning}
+					}
+					return nil
+				})
+				if err != nil {
+					return output.Result{}, mapStoreError(err)
+				}
+			}
+			return result, nil
+		}
+		if args[0] == "api" {
+			return d.api(ctx, c, o, direct)
+		}
+		return d.local(ctx, c, o, direct)
+	}
+	if d.machine {
+		return output.Result{}, unexpected()
+	}
+	return output.Result{}, apperr.Invalid("Unknown command `"+args[0]+"`.", "Run `help` to see available commands.")
 }
+
+const defaultWarning = "Could not load saved default context."

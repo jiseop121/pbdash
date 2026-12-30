@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"github.com/jiseop121/pbdash/internal/output"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/jiseop121/pbdash/internal/apperr"
 	"github.com/jiseop121/pbdash/internal/config"
+	"github.com/jiseop121/pbdash/internal/output"
 	"github.com/jiseop121/pbdash/internal/pocketbase"
 )
 
@@ -800,7 +800,7 @@ func (ui *navigatorTUI) syncLocalConfigState() error {
 	ui.session.DB = db
 
 	if strings.TrimSpace(ui.session.SU.Alias) != "" {
-		su, found, err := ui.dispatcher.suStore.Find(db.Alias, ui.session.SU.Alias)
+		su, found, err := ui.dispatcher.suStore.Metadata(db.Alias, ui.session.SU.Alias)
 		if err != nil {
 			return mapStoreError(err)
 		}
@@ -934,4 +934,31 @@ func cloneRow(row map[string]any) map[string]any {
 		out[key] = value
 	}
 	return out
+}
+
+// Keep the existing navigator gestures on the same configuration transaction
+// as direct commands. Its server edit action keeps the legacy reuse behavior.
+func (d *Dispatcher) saveDBAlias(alias, baseURL string) (config.DB, error) {
+	v, err := d.change(context.Background(), "db add", options{"alias": alias, "url": baseURL})
+	return v.db, err
+}
+func (d *Dispatcher) updateDBAlias(alias, next, baseURL string) (config.DB, error) {
+	v, err := d.change(context.Background(), "db update", options{"alias": alias, "new-alias": next, "url": baseURL, "reuse-credentials": "true"})
+	return v.db, err
+}
+func (d *Dispatcher) removeDBAlias(alias string) error {
+	_, err := d.change(context.Background(), "db remove", options{"alias": alias})
+	return err
+}
+func (d *Dispatcher) saveSuperuser(db, alias, email, password string) (config.Superuser, error) {
+	v, err := d.change(context.Background(), "superuser add", options{"db": db, "alias": alias, "email": email, "password": password})
+	return v.user, err
+}
+func (d *Dispatcher) updateSuperuser(db, alias, next, email, password string) (config.Superuser, error) {
+	v, err := d.change(context.Background(), "superuser update", options{"db": db, "alias": alias, "new-alias": next, "email": email, "password": password})
+	return v.user, err
+}
+func (d *Dispatcher) removeSuperuser(db, alias string) error {
+	_, err := d.change(context.Background(), "superuser remove", options{"db": db, "alias": alias})
+	return err
 }

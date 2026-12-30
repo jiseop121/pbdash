@@ -28,7 +28,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 	dataDir := defaultDataDir()
 	dispatcher := cli.NewDispatcher(cli.DispatcherConfig{
-		Stdout:  cfg.Stdout,
+		Context: ctx, Stdout: cfg.Stdout,
 		Version: Version,
 		DataDir: dataDir,
 	})
@@ -36,6 +36,10 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	dispatcher.SetTerminal(isTTY)
 	for _, startupErr := range dispatcher.StartupErrors() {
 		writeError(cfg.Stderr, startupErr)
+		var failure *apperr.Error
+		if errors.As(startupErr, &failure) && failure.Code != "default_unreadable" {
+			return MapErrorToExitCode(failure)
+		}
 	}
 
 	result := modeResult{}

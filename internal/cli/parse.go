@@ -23,8 +23,8 @@ func ParseCommandLine(line string) ([]string, error) {
 		keepDouble   bool
 	)
 
-	flush := func(force bool) {
-		if len(current) > 0 || (force && quoteStarted) {
+	flush := func() {
+		if len(current) > 0 || quoteStarted {
 			tokens = append(tokens, string(current))
 			current = current[:0]
 			quoteStarted = false
@@ -69,7 +69,7 @@ func ParseCommandLine(line string) ([]string, error) {
 				current = append(current, r)
 			}
 		case unicode.IsSpace(r) && !inSingle && !inDouble:
-			flush(false)
+			flush()
 		default:
 			current = append(current, r)
 		}
@@ -78,6 +78,6 @@ func ParseCommandLine(line string) ([]string, error) {
 	if escaped || inSingle || inDouble {
 		return nil, fmt.Errorf("unterminated quote or escape sequence")
 	}
-	flush(false)
+	flush()
 	return tokens, nil
 }

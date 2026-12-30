@@ -1,8 +1,6 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -13,44 +11,46 @@ type Context struct {
 	UpdatedAt      string `json:"updatedAt"`
 }
 
-type ContextStore struct {
-	path string
-	now  func() time.Time
-}
+type ContextStore struct{ access }
 
-func NewContextStore(dataDir string) *ContextStore {
-	return &ContextStore{
-		path: filepath.Join(dataDir, "context.json"),
-		now:  time.Now,
-	}
-}
+func NewContextStore(dir string) *ContextStore { return &ContextStore{access{store: NewStore(dir)}} }
 
-func (s *ContextStore) Load() (Context, bool, error) {
-	var saved Context
-	found, err := readJSONFile(s.path, &saved)
-	if err != nil {
-		return Context{}, false, err
-	}
-	if !found || strings.TrimSpace(saved.DBAlias) == "" {
-		return Context{}, false, nil
-	}
-	return saved, true, nil
+func (s *ContextStore) Load() (saved Context, found bool, err error) {
+	err = s.view(func(tx *Tx) error {
+		if err := tx.read(contextFile, &tx.saved); err != nil {
+			return err
+		}
+		if strings.TrimSpace(tx.saved.DBAlias) != "" {
+			saved, found = tx.saved, true
+		}
+		return nil
+	})
+	return saved, found, err
 }
 
 func (s *ContextStore) Save(ctx Context) error {
 	if strings.TrimSpace(ctx.DBAlias) == "" {
 		return NewValidationError("context db alias is required")
 	}
-	if strings.TrimSpace(ctx.UpdatedAt) == "" {
-		ctx.UpdatedAt = s.now().UTC().Format(time.RFC3339)
-	}
-	return writeJSONFile(s.path, ctx)
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(contextFile, nil); err != nil {
+			return err
+		}
+		if strings.TrimSpace(ctx.UpdatedAt) == "" {
+			ctx.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		}
+		tx.saved = ctx
+		return tx.saveJSON(contextFile, ctx)
+	})
 }
 
 func (s *ContextStore) Clear() error {
-	err := os.Remove(s.path)
-	if os.IsNotExist(err) {
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(contextFile, nil); err != nil {
+			return err
+		}
+		tx.saved = Context{}
+		tx.changes[contextFile] = nil
 		return nil
-	}
-	return err
+	})
 }

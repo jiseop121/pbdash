@@ -1,16 +1,13 @@
 package config
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"encoding/base64"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
+	"hash/maphash"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jiseop121/pbdash/internal/alias"
 )
 
 type Superuser struct {
@@ -21,381 +18,275 @@ type Superuser struct {
 	PasswordEnc string `json:"passwordEnc,omitempty"`
 }
 
-type SuperuserStore struct {
-	path    string
-	keyPath string
+func (u Superuser) metadata() Superuser {
+	return Superuser{DBAlias: u.DBAlias, Alias: u.Alias, Email: u.Email}
 }
 
-const superuserKeyEnv = "PBDASH_SUPERUSER_KEY_B64"
+type SuperuserStore struct{ access }
 
-func NewSuperuserStore(dataDir string) *SuperuserStore {
-	return &SuperuserStore{
-		path:    filepath.Join(dataDir, "superusers.json"),
-		keyPath: filepath.Join(dataDir, "superusers.key"),
-	}
-}
-
-func (s *SuperuserStore) Add(dbAlias, alias, email, password string) error {
-	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(alias) == "" || strings.TrimSpace(email) == "" || strings.TrimSpace(password) == "" {
-		return NewValidationError("--db, --alias, --email, and --password are required")
-	}
-
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-	for _, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) && strings.EqualFold(it.Alias, alias) {
-			return NewValidationError(fmt.Sprintf("superuser alias %q already exists for db %q", alias, dbAlias))
-		}
-	}
-
-	key, err := s.loadOrCreateKey()
-	if err != nil {
-		return err
-	}
-	encrypted, err := encryptPassword(key, password)
-	if err != nil {
-		return err
-	}
-
-	items = append(items, Superuser{
-		DBAlias:     dbAlias,
-		Alias:       alias,
-		Email:       email,
-		Password:    password,
-		PasswordEnc: encrypted,
-	})
-	return s.writeAll(items)
+func NewSuperuserStore(dir string) *SuperuserStore {
+	return &SuperuserStore{access{store: NewStore(dir)}}
 }
 
 func (s *SuperuserStore) ListByDB(dbAlias string) ([]Superuser, error) {
-	items, err := s.readAll()
-	if err != nil {
-		return nil, err
-	}
-	filtered := make([]Superuser, 0)
-	for _, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) {
-			filtered = append(filtered, it)
-		}
-	}
-	sort.Slice(filtered, func(i, j int) bool {
-		return strings.ToLower(filtered[i].Alias) < strings.ToLower(filtered[j].Alias)
-	})
-	return filtered, nil
+	return s.list(dbAlias, true)
 }
 
 func (s *SuperuserStore) List() ([]Superuser, error) {
-	items, err := s.readAll()
+	return s.list("", false)
+}
+
+func (s *SuperuserStore) list(dbAlias string, filter bool) ([]Superuser, error) {
+	var items []Superuser
+	err := s.view(func(tx *Tx) error {
+		if err := tx.read(userFile, &tx.users); err != nil {
+			return err
+		}
+		items = make([]Superuser, 0, len(tx.users))
+		for _, it := range tx.users {
+			if !filter || strings.EqualFold(dbAlias, it.DBAlias) {
+				items = append(items, it.metadata())
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
-		left := strings.ToLower(items[i].DBAlias + "/" + items[i].Alias)
-		right := strings.ToLower(items[j].DBAlias + "/" + items[j].Alias)
-		return left < right
+		left, right := items[i], items[j]
+		if filter {
+			return strings.ToLower(left.Alias) < strings.ToLower(right.Alias)
+		}
+		return strings.ToLower(left.DBAlias+"/"+left.Alias) < strings.ToLower(right.DBAlias+"/"+right.Alias)
 	})
 	return items, nil
 }
 
-func (s *SuperuserStore) Remove(dbAlias, alias string) error {
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-	filtered := make([]Superuser, 0, len(items))
-	removed := false
-	for _, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) && strings.EqualFold(it.Alias, alias) {
-			removed = true
-			continue
-		}
-		filtered = append(filtered, it)
-	}
-	if !removed {
-		return NewValidationError(fmt.Sprintf("superuser alias %q is not configured for db %q", alias, dbAlias))
-	}
-	return s.writeAll(filtered)
-}
-
-func (s *SuperuserStore) Update(dbAlias, currentAlias, nextAlias, email, password string) error {
-	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(currentAlias) == "" || strings.TrimSpace(nextAlias) == "" || strings.TrimSpace(email) == "" {
-		return NewValidationError("--db, current alias, alias, and --email are required")
-	}
-
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-
-	target := -1
-	for i, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) && strings.EqualFold(it.Alias, currentAlias) {
-			target = i
-			continue
-		}
-		if strings.EqualFold(it.DBAlias, dbAlias) && strings.EqualFold(it.Alias, nextAlias) {
-			return NewValidationError(fmt.Sprintf("superuser alias %q already exists for db %q", nextAlias, dbAlias))
-		}
-	}
-	if target < 0 {
-		return NewValidationError(fmt.Sprintf("superuser alias %q is not configured for db %q", currentAlias, dbAlias))
-	}
-
-	// 비밀번호 미입력 시 기존 암호화값을 그대로 사용 (복호화된 평문을 불필요하게 보유하지 않음)
-	if strings.TrimSpace(password) == "" {
-		items[target] = Superuser{
-			DBAlias:     dbAlias,
-			Alias:       nextAlias,
-			Email:       email,
-			PasswordEnc: items[target].PasswordEnc,
-		}
-	} else {
-		items[target] = Superuser{
-			DBAlias:  dbAlias,
-			Alias:    nextAlias,
-			Email:    email,
-			Password: password,
-		}
-	}
-	return s.writeAll(items)
-}
-
-func (s *SuperuserStore) RemoveByDB(dbAlias string) error {
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-
-	filtered := make([]Superuser, 0, len(items))
-	removed := false
-	for _, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) {
-			removed = true
-			continue
-		}
-		filtered = append(filtered, it)
-	}
-	if !removed {
-		return nil
-	}
-	return s.writeAll(filtered)
-}
-
-func (s *SuperuserStore) ReassignDBAlias(currentAlias, nextAlias string) error {
-	if strings.TrimSpace(currentAlias) == "" || strings.TrimSpace(nextAlias) == "" {
-		return NewValidationError("current db alias and next db alias are required")
-	}
-
-	items, err := s.readAll()
-	if err != nil {
-		return err
-	}
-
-	seen := map[string]struct{}{}
-	updated := false
-	for _, it := range items {
-		dbAlias := it.DBAlias
-		if strings.EqualFold(dbAlias, currentAlias) {
-			dbAlias = nextAlias
-			updated = true
-		}
-		key := strings.ToLower(strings.TrimSpace(dbAlias) + "\x00" + strings.TrimSpace(it.Alias))
-		if _, ok := seen[key]; ok {
-			return NewValidationError(fmt.Sprintf("superuser alias %q already exists for db %q", it.Alias, nextAlias))
-		}
-		seen[key] = struct{}{}
-	}
-	if !updated {
-		return nil
-	}
-
-	for i := range items {
-		if strings.EqualFold(items[i].DBAlias, currentAlias) {
-			items[i].DBAlias = nextAlias
-		}
-	}
-	return s.writeAll(items)
-}
-
-func (s *SuperuserStore) ReplaceAll(items []Superuser) error {
-	cloned := make([]Superuser, len(items))
-	copy(cloned, items)
-	return s.writeAll(cloned)
-}
-
-func (s *SuperuserStore) Find(dbAlias, alias string) (Superuser, bool, error) {
-	items, err := s.readAll()
-	if err != nil {
+func (tx *Tx) lookup(db, alias string) (Superuser, bool, error) {
+	if err := tx.read(userFile, &tx.users); err != nil {
 		return Superuser{}, false, err
 	}
-	for _, it := range items {
-		if strings.EqualFold(it.DBAlias, dbAlias) && strings.EqualFold(it.Alias, alias) {
+	for _, it := range tx.users {
+		if strings.EqualFold(db, it.DBAlias) && strings.EqualFold(alias, it.Alias) {
 			return it, true, nil
 		}
 	}
 	return Superuser{}, false, nil
 }
 
-func (s *SuperuserStore) readAll() ([]Superuser, error) {
-	var items []Superuser
-	found, err := readJSONFile(s.path, &items)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return []Superuser{}, nil
-	}
-
-	needsDecryption := false
-	for i := range items {
-		if strings.TrimSpace(items[i].PasswordEnc) != "" {
-			needsDecryption = true
-			break
-		}
-	}
-
-	var key []byte
-	if needsDecryption {
-		key, err = s.loadOrCreateKey()
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	for i := range items {
-		switch {
-		case strings.TrimSpace(items[i].PasswordEnc) != "":
-			password, decErr := decryptPassword(key, items[i].PasswordEnc)
-			if decErr != nil {
-				return nil, fmt.Errorf("decrypt superuser password for %q/%q: %w", items[i].DBAlias, items[i].Alias, decErr)
-			}
-			items[i].Password = password
-		case strings.TrimSpace(items[i].Password) != "":
-			// Legacy plaintext format. Keep compatibility and re-encrypt on next write.
-		default:
-			return nil, fmt.Errorf("superuser %q for db %q has no usable credential", items[i].Alias, items[i].DBAlias)
-		}
-	}
-	return items, nil
+func (s *SuperuserStore) Metadata(db, alias string) (user Superuser, found bool, err error) {
+	err = s.view(func(tx *Tx) error {
+		it, ok, err := tx.lookup(db, alias)
+		user, found = it.metadata(), ok
+		return err
+	})
+	return user, found, err
 }
 
-func (s *SuperuserStore) writeAll(items []Superuser) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
+// Legacy plaintext and encrypted credentials both need a comparable, process-
+// local revision for token invalidation. Never expose the plaintext in metadata.
+var revisionSeed = maphash.MakeSeed()
+
+// Credential captures the key and only the selected account. Authentication can
+// happen after unlocking and a cached token never needs to open the ciphertext.
+func (tx *Tx) Credential(db, alias string) (Superuser, func() (string, error), bool, error) {
+	it, ok, err := tx.lookup(db, alias)
+	if err != nil || !ok {
+		return Superuser{}, nil, false, err
 	}
-	key, err := s.loadOrCreateKey()
+	meta := it.metadata()
+	if it.PasswordEnc == "" {
+		plain := it.Password
+		meta.PasswordEnc = fmt.Sprintf("legacy:%x", maphash.String(revisionSeed, plain))
+		return meta, func() (string, error) { return plain, nil }, true, nil
+	}
+	key, err := tx.loadKey(false)
 	if err != nil {
-		return err
+		return Superuser{}, nil, false, err
 	}
-	persisted := make([]Superuser, 0, len(items))
-	for _, item := range items {
-		plain := strings.TrimSpace(item.Password)
-		cipherText := strings.TrimSpace(item.PasswordEnc)
-		if plain == "" && cipherText == "" {
-			return fmt.Errorf("superuser %q for db %q has no usable credential", item.Alias, item.DBAlias)
+	enc := it.PasswordEnc
+	// Invalidate a cached token if the key file changes as well.
+	meta.PasswordEnc = fmt.Sprintf("%x:%s", maphash.Bytes(revisionSeed, key), enc)
+	decrypt := tx.store.decrypt
+	return meta, func() (string, error) { return decrypt(key, enc) }, true, nil
+}
+
+func (s *SuperuserStore) Find(db, alias string) (user Superuser, found bool, err error) {
+	err = s.view(func(tx *Tx) error {
+		meta, read, ok, err := tx.Credential(db, alias)
+		if err != nil || !ok {
+			return err
 		}
-		if plain != "" {
-			cipherText, err = encryptPassword(key, plain)
-			if err != nil {
-				return err
+		meta.Password, err = read()
+		if err != nil {
+			return err
+		}
+		user, found = meta, true
+		return nil
+	})
+	return user, found, err
+}
+
+// Validate every original ciphertext, including ones being replaced or removed.
+// Keep existing ciphertext intact and encrypt only new or legacy plaintext.
+func (tx *Tx) saveUsers(next []Superuser) error {
+	hasEncrypted := slices.ContainsFunc(tx.users, func(it Superuser) bool { return it.PasswordEnc != "" })
+	if hasEncrypted || len(next) > 0 {
+		key, err := tx.loadKey(!hasEncrypted)
+		if err != nil {
+			return err
+		}
+		for _, it := range tx.users {
+			if it.PasswordEnc != "" {
+				if _, err := tx.store.decrypt(key, it.PasswordEnc); err != nil {
+					return fmt.Errorf("decrypt superuser password: %w", err)
+				}
 			}
 		}
-		persisted = append(persisted, Superuser{
-			DBAlias:     item.DBAlias,
-			Alias:       item.Alias,
-			Email:       item.Email,
-			PasswordEnc: cipherText,
+		for i := range next {
+			if next[i].PasswordEnc == "" {
+				encrypted, err := tx.store.encrypt(key, next[i].Password)
+				if err != nil {
+					return err
+				}
+				next[i].PasswordEnc = encrypted
+			}
+			next[i].Password = ""
+		}
+	}
+	tx.users = next
+	return tx.saveJSON(userFile, next)
+}
+
+func (s *SuperuserStore) Add(dbAlias, alias, email, password string) error {
+	_, err := s.AddReturning(dbAlias, alias, email, password)
+	return err
+}
+
+func (s *SuperuserStore) AddReturning(dbAlias, alias, email, password string) (Superuser, error) {
+	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(alias) == "" || strings.TrimSpace(email) == "" || password == "" {
+		return Superuser{}, NewValidationError("--db, --alias, --email, and --password are required")
+	}
+	user := Superuser{DBAlias: dbAlias, Alias: alias, Email: email, Password: password}
+	err := s.update(func(tx *Tx) error {
+		if _, found, err := tx.lookup(dbAlias, alias); err != nil {
+			return err
+		} else if found {
+			return duplicateUser(dbAlias, alias)
+		}
+		return tx.saveUsers(append(slices.Clone(tx.users), user))
+	})
+	if err != nil {
+		return Superuser{}, err
+	}
+	return user.metadata(), nil
+}
+
+func (s *SuperuserStore) Update(dbAlias, currentAlias, nextAlias, email, password string) error {
+	_, err := s.UpdateReturning(dbAlias, currentAlias, nextAlias, email, password)
+	return err
+}
+
+func (s *SuperuserStore) UpdateReturning(dbAlias, currentAlias, nextAlias, email, password string) (Superuser, error) {
+	if strings.TrimSpace(dbAlias) == "" || strings.TrimSpace(currentAlias) == "" || strings.TrimSpace(nextAlias) == "" || strings.TrimSpace(email) == "" {
+		return Superuser{}, NewValidationError("--db, current alias, alias, and --email are required")
+	}
+	user := Superuser{DBAlias: dbAlias, Alias: nextAlias, Email: email, Password: password}
+	err := s.update(func(tx *Tx) error {
+		if err := tx.read(userFile, &tx.users); err != nil {
+			return err
+		}
+		target := -1
+		for i, it := range tx.users {
+			if !strings.EqualFold(it.DBAlias, dbAlias) {
+				continue
+			}
+			if strings.EqualFold(it.Alias, currentAlias) {
+				target = i
+				continue
+			}
+			if strings.EqualFold(it.Alias, nextAlias) {
+				return duplicateUser(dbAlias, nextAlias)
+			}
+		}
+		if target < 0 {
+			return missingUser(dbAlias, currentAlias)
+		}
+		next := slices.Clone(tx.users)
+		if password == "" {
+			user.Password, user.PasswordEnc = next[target].Password, next[target].PasswordEnc
+		}
+		next[target] = user
+		return tx.saveUsers(next)
+	})
+	if err != nil {
+		return Superuser{}, err
+	}
+	return user.metadata(), nil
+}
+
+func (s *SuperuserStore) Remove(dbAlias, alias string) error {
+	return s.remove(dbAlias, alias, false)
+}
+
+func (s *SuperuserStore) RemoveByDB(dbAlias string) error {
+	return s.remove(dbAlias, "", true)
+}
+
+func (s *SuperuserStore) remove(dbAlias, alias string, all bool) error {
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(userFile, &tx.users); err != nil {
+			return err
+		}
+		next := slices.DeleteFunc(slices.Clone(tx.users), func(it Superuser) bool {
+			return strings.EqualFold(it.DBAlias, dbAlias) && (all || strings.EqualFold(it.Alias, alias))
 		})
-	}
-
-	return writeJSONFile(s.path, persisted)
-}
-
-func (s *SuperuserStore) loadOrCreateKey() ([]byte, error) {
-	if envKey := strings.TrimSpace(os.Getenv(superuserKeyEnv)); envKey != "" {
-		key, err := decodeStoredKey(envKey)
-		if err != nil {
-			return nil, fmt.Errorf("invalid %s: %w", superuserKeyEnv, err)
+		if len(next) == len(tx.users) {
+			if all {
+				return nil
+			}
+			return missingUser(dbAlias, alias)
 		}
-		return key, nil
-	}
+		return tx.saveUsers(next)
+	})
+}
 
-	if data, err := os.ReadFile(s.keyPath); err == nil {
-		key, decErr := decodeStoredKey(string(data))
-		if decErr != nil {
-			return nil, fmt.Errorf("invalid superuser key file: %w", decErr)
+func (s *SuperuserStore) ReassignDBAlias(currentAlias, nextAlias string) error {
+	if strings.TrimSpace(currentAlias) == "" || strings.TrimSpace(nextAlias) == "" {
+		return NewValidationError("current db alias and next db alias are required")
+	}
+	return s.update(func(tx *Tx) error {
+		if err := tx.read(userFile, &tx.users); err != nil {
+			return err
 		}
-		return key, nil
-	} else if !os.IsNotExist(err) {
-		return nil, err
-	}
-
-	if err := os.MkdirAll(filepath.Dir(s.keyPath), 0o700); err != nil {
-		return nil, err
-	}
-
-	key := make([]byte, 32)
-	if _, err := io.ReadFull(rand.Reader, key); err != nil {
-		return nil, err
-	}
-	encoded := base64.StdEncoding.EncodeToString(key) + "\n"
-	if err := os.WriteFile(s.keyPath, []byte(encoded), 0o600); err != nil {
-		return nil, err
-	}
-	return key, nil
+		next := slices.Clone(tx.users)
+		seen := map[string]bool{}
+		changed := false
+		for i, it := range next {
+			if strings.EqualFold(it.DBAlias, currentAlias) {
+				next[i].DBAlias = nextAlias
+				changed = true
+			}
+			if strings.EqualFold(next[i].DBAlias, nextAlias) {
+				key := alias.Key(it.Alias)
+				if seen[key] {
+					return duplicateUser(nextAlias, it.Alias)
+				}
+				seen[key] = true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		return tx.saveUsers(next)
+	})
 }
 
-func decodeStoredKey(raw string) ([]byte, error) {
-	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil {
-		return nil, fmt.Errorf("base64 decode failed: %w", err)
-	}
-	if len(key) != 32 {
-		return nil, fmt.Errorf("invalid key length: %d", len(key))
-	}
-	return key, nil
+func duplicateUser(dbAlias, alias string) error {
+	return NewValidationError(fmt.Sprintf("superuser alias %q already exists for db %q", alias, dbAlias))
 }
 
-func encryptPassword(key []byte, plain string) (string, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", err
-	}
-	ciphertext := gcm.Seal(nil, nonce, []byte(plain), nil)
-	blob := append(nonce, ciphertext...)
-	return base64.StdEncoding.EncodeToString(blob), nil
-}
-
-func decryptPassword(key []byte, encoded string) (string, error) {
-	blob, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
-	if err != nil {
-		return "", err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	if len(blob) < gcm.NonceSize() {
-		return "", fmt.Errorf("ciphertext too short")
-	}
-	nonce, ciphertext := blob[:gcm.NonceSize()], blob[gcm.NonceSize():]
-	plain, err := gcm.Open(nil, nonce, ciphertext, nil)
-	if err != nil {
-		return "", err
-	}
-	return string(plain), nil
+func missingUser(dbAlias, alias string) error {
+	return NewValidationError(fmt.Sprintf("superuser alias %q is not configured for db %q", alias, dbAlias))
 }

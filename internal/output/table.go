@@ -1,11 +1,8 @@
 package output
 
 import (
-	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +17,11 @@ func RenderQueryResult(format, outPath string, result pocketbase.QueryResult) (s
 		return "", err
 	}
 
+	return Render(normalized, outPath, result)
+}
+
+// Render takes the normalized format returned by ValidateOptions.
+func Render(normalized, outPath string, result pocketbase.QueryResult) (string, error) {
 	columns := CollectColumns(result.Rows)
 	if normalized == "table" {
 		output := RenderTable(columns, result.Rows)
@@ -29,18 +31,8 @@ func RenderQueryResult(format, outPath string, result pocketbase.QueryResult) (s
 		return output, nil
 	}
 
-	var content string
-	switch normalized {
-	case "csv":
-		content, err = renderCSV(columns, result.Rows)
-	case "markdown":
-		content = renderMarkdown(columns, result.Rows)
-	}
-	if err != nil {
-		return "", apperr.RuntimeErr("Could not render output.", "", err)
-	}
-	if err := os.WriteFile(outPath, []byte(content), 0o644); err != nil {
-		return "", apperr.RuntimeErr(fmt.Sprintf("Could not write output file %q.", outPath), "Check directory existence and write permission.", err)
+	if err := export(outPath, normalized, columns, result.Rows); err != nil {
+		return "", apperr.RuntimeErr(fmt.Sprintf("Could not write output file %q.", outPath), "Check directory existence and write permission.", err).WithCode("export_failed")
 	}
 	return fmt.Sprintf("Exported %d rows to %s (format=%s)", len(result.Rows), outPath, normalized), nil
 }
@@ -116,58 +108,6 @@ func RenderTable(columns []string, rows []map[string]any) string {
 	}
 	separator()
 	b.WriteString(fmt.Sprintf("%d rows", len(rows)))
-	return b.String()
-}
-
-func renderCSV(columns []string, rows []map[string]any) (string, error) {
-	if len(columns) == 0 {
-		columns = []string{"result"}
-	}
-	buf := &bytes.Buffer{}
-	writer := csv.NewWriter(buf)
-	if err := writer.Write(columns); err != nil {
-		return "", err
-	}
-	for _, row := range rows {
-		record := make([]string, len(columns))
-		for i, col := range columns {
-			record[i] = FormatValue(row[col])
-		}
-		if err := writer.Write(record); err != nil {
-			return "", err
-		}
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
-}
-
-func renderMarkdown(columns []string, rows []map[string]any) string {
-	if len(columns) == 0 {
-		columns = []string{"result"}
-	}
-	var b strings.Builder
-	b.WriteString("| ")
-	b.WriteString(strings.Join(columns, " | "))
-	b.WriteString(" |\n| ")
-	for i := range columns {
-		if i > 0 {
-			b.WriteString(" | ")
-		}
-		b.WriteString("---")
-	}
-	b.WriteString(" |\n")
-	for _, row := range rows {
-		cells := make([]string, len(columns))
-		for i, col := range columns {
-			cells[i] = strings.ReplaceAll(FormatValue(row[col]), "|", "\\|")
-		}
-		b.WriteString("| ")
-		b.WriteString(strings.Join(cells, " | "))
-		b.WriteString(" |\n")
-	}
 	return b.String()
 }
 
