@@ -48,8 +48,8 @@
 - 이 프로젝트는 현재 PocketBase 쓰기 흐름보다 읽기 중심이라, SDK를 확장 도입할 때도 기본 방향은 read-only에 가깝게 유지한다.
 
 ## 간접 의존성 해석
-- `github.com/pocketbase/pocketbase`는 현재 직접 import 하지 않는다.
-- 실제 통합 지점은 이 SDK이며, PocketBase 서버 자체는 런타임 또는 E2E 대상이다.
+- SDK v0.5.0을 사용하는 빌드에는 `github.com/pocketbase/pocketbase` 서버 모듈이 필요 없다.
+- PocketBase 서버 바이너리는 E2E에서 별도로 실행한다. 기본 버전은 Makefile의 `POCKETBASE_VERSION`을 따른다.
 - PocketBase 관련 문제를 볼 때는 먼저 SDK 사용 코드(`internal/pocketbase`)를 보고, 그 다음 서버 버전 호환성을 본다.
 
 ## 변경 후 체크리스트

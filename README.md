@@ -15,7 +15,7 @@ pbdash version
 ```
 
 아래 예시는 이 브랜치 기준입니다. 설치한 버전의 `pbdash help`에 `setup`이 없으면
-저장소 루트에서 Go 1.25.4 이상으로 빌드하세요. 로컬 빌드는 버전을 `dev`로 표시합니다.
+저장소 루트에서 Go 1.27.5 이상으로 빌드하세요. 로컬 빌드는 버전을 `dev`로 표시합니다.
 
 ```sh
 go build -o pbdash ./cmd/pbdash
