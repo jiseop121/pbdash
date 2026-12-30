@@ -86,11 +86,11 @@ func TestConcurrentSetupIntegration(t *testing.T) {
 				conflicts += bytes.Count(outputs[i].Bytes(), []byte("setup_conflict"))
 			}
 			assert.Equal(t, tc.conflicts, conflicts)
-			dbs, err := NewDBStore(dir).List()
+			dbs, err := NewStore(dir).Databases().List()
 			require.NoError(t, err)
 			require.Len(t, dbs, tc.count)
 			for _, db := range dbs {
-				user, ok, err := NewSuperuserStore(dir).Find(db.Alias, "root")
+				user, ok, err := NewStore(dir).Accounts().Find(db.Alias, "root")
 				require.NoError(t, err)
 				assert.True(t, ok)
 				assert.Equal(t, "pw", user.Password)
@@ -107,7 +107,7 @@ func TestInterruptedSetupIntegration(t *testing.T) {
 	require.ErrorAs(t, err, &exit)
 	require.Equal(t, 13, exit.ExitCode())
 	assert.JSONEq(t, `["context.json","dbs.json","superusers.json","superusers.key"]`, string(fileBytes(t, dir, pendingFile)))
-	_, err = NewDBStore(dir).List()
+	_, err = NewStore(dir).Databases().List()
 	assert.ErrorIs(t, err, ErrRecoveryRequired)
-	assert.ErrorIs(t, NewContextStore(dir).Clear(), ErrRecoveryRequired)
+	assert.ErrorIs(t, newContextStore(dir).Clear(), ErrRecoveryRequired)
 }

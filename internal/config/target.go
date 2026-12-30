@@ -65,7 +65,7 @@ func (tx *Tx) Setup(db DB, su Superuser, makeDefault bool) (bool, error) {
 		}
 	}
 	if !found {
-		user, err = tx.SU.AddReturning(db.Alias, su.Alias, su.Email, su.Password)
+		user, err = tx.SU.Add(db.Alias, su.Alias, su.Email, su.Password)
 		if err != nil {
 			return false, err
 		}

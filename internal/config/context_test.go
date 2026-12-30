@@ -10,9 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newContextStore(dir string) *ContextStore {
+	return &ContextStore{access{store: NewStore(dir)}}
+}
+
 func TestContextStoreSaveLoadAndClear(t *testing.T) {
 	dir := t.TempDir()
-	store := NewContextStore(dir)
+	store := newContextStore(dir)
 
 	if err := store.Save(Context{DBAlias: "dev", SuperuserAlias: "root"}); err != nil {
 		t.Fatalf("save: %v", err)
@@ -45,7 +49,7 @@ func TestContextStoreSaveLoadAndClear(t *testing.T) {
 }
 
 func TestContextStoreSaveRequiresDBAlias(t *testing.T) {
-	store := NewContextStore(t.TempDir())
+	store := newContextStore(t.TempDir())
 	if err := store.Save(Context{}); err == nil {
 		t.Fatalf("expected validation error")
 	}
@@ -58,7 +62,7 @@ func TestContextStoreLoadTreatsEmptyAsMissing(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	store := NewContextStore(dir)
+	store := newContextStore(dir)
 	_, ok, err := store.Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)

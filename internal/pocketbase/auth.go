@@ -126,10 +126,6 @@ func (c *Client) login(ctx context.Context, target Target, s *session) error {
 	return nil
 }
 
-func (c *Client) Authenticate(ctx context.Context, baseURL, email, password string) (string, error) {
-	return c.authenticate(ctx, c.newSDKClient(baseURL), email, password)
-}
-
 const (
 	superuserAuth = "/api/collections/_superusers/auth-with-password"
 	adminAuth     = "/api/admins/auth-with-password"

@@ -77,7 +77,7 @@ func TestAuthRoutesFollowServerPrefixAndForget404(t *testing.T) {
 	check := func(base string, expected ...string) {
 		t.Helper()
 		paths = nil
-		_, err := c.Authenticate(t.Context(), base, "email", "pw")
+		_, err := c.authenticate(t.Context(), c.newSDKClient(base), "email", "pw")
 		if supported == "" {
 			require.Error(t, err)
 		} else {
@@ -353,7 +353,7 @@ func TestServerDiagnosticsDoNotEchoCredentials(t *testing.T) {
 			c := testClient(func(r *http.Request) (*http.Response, error) {
 				return response(status, `{"message":"unknown error, password=pw, token=secret"}`), nil
 			})
-			_, err := c.Authenticate(t.Context(), "https://example.test", "user@example.test", "pw")
+			_, err := c.authenticate(t.Context(), c.newSDKClient("https://example.test"), "user@example.test", "pw")
 			require.Error(t, err)
 			assert.NotContains(t, err.Error(), "password")
 			assert.NotContains(t, err.Error(), "secret")

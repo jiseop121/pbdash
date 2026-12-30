@@ -12,7 +12,7 @@ import (
 
 func TestRenderQueryResultTableIncludesRows(t *testing.T) {
 	result := pocketbase.QueryResult{Rows: []map[string]any{{"id": "1", "title": "hello"}}}
-	out, err := RenderQueryResult("table", "", result)
+	out, err := Render("table", "", result)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -24,8 +24,8 @@ func TestRenderQueryResultTableIncludesRows(t *testing.T) {
 	}
 }
 
-func TestRenderQueryResultCSVRequiresOut(t *testing.T) {
-	_, err := RenderQueryResult("csv", "", pocketbase.QueryResult{})
+func TestValidateOptionsCSVRequiresOut(t *testing.T) {
+	_, err := ValidateOptions("csv", "")
 	if err == nil {
 		t.Fatalf("expected error")
 	}
@@ -35,7 +35,7 @@ func TestRenderQueryResultCSVRequiresOut(t *testing.T) {
 }
 
 func TestRenderQueryResultEmptyTableShowsZeroRows(t *testing.T) {
-	out, err := RenderQueryResult("table", "", pocketbase.QueryResult{Rows: []map[string]any{}})
+	out, err := Render("table", "", pocketbase.QueryResult{Rows: []map[string]any{}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestRenderQueryResultEmptyTableShowsZeroRows(t *testing.T) {
 
 func TestRenderQueryResultEmptyCSVUsesFallbackHeader(t *testing.T) {
 	outPath := filepath.Join(t.TempDir(), "empty.csv")
-	msg, err := RenderQueryResult("csv", outPath, pocketbase.QueryResult{Rows: []map[string]any{}})
+	msg, err := Render("csv", outPath, pocketbase.QueryResult{Rows: []map[string]any{}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

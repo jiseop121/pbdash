@@ -51,7 +51,7 @@ func TestLegacyCompatibility(t *testing.T) {
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(content), 0600))
 	}
-	commands := [][]string{{}, {"-ui"}, {"-repl"}, {"-c", "version"}, {"version"}, {"--version"}, {"api"}, {"-c", "pbdash version"}, {"-c", "version", "file"}, {"-ui", "-repl"}, {"bad"}, {"empty"}, {"nonutf8"}, {"-h"}, {"help"}, {"--help"}, {"-c", "help"}}
+	commands := [][]string{{}, {"-repl"}, {"-c", "version"}, {"version"}, {"--version"}, {"api"}, {"-c", "pbdash version"}, {"-c", "version", "file"}, {"bad"}, {"empty"}, {"nonutf8"}, {"-h"}, {"help"}, {"--help"}, {"-c", "help"}}
 	add := func(lines ...string) {
 		for _, line := range lines {
 			commands = append(commands, []string{"-c", line})
@@ -113,9 +113,23 @@ func TestLegacyCompatibility(t *testing.T) {
 		require.NoError(t, os.RemoveAll(home))
 		return results
 	}
-	want, got := run(base), run(buildCLI(t))
+	bin := buildCLI(t)
+	want, got := run(base), run(bin)
 	for i, args := range commands {
 		require.Equal(t, want[i], got[i], "command %q", args)
 	}
 	t.Logf("%d legacy invocations matched", len(commands))
+
+	// The removed reservation still exits with a usage error, with a new diagnostic.
+	for _, args := range [][]string{{"-ui"}, {"-ui", "-repl"}} {
+		cmd := exec.CommandContext(t.Context(), bin, args...)
+		cmd.Env = append(os.Environ(), "PBDASH_HOME="+t.TempDir())
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		require.Error(t, err)
+		require.Equal(t, 2, cmd.ProcessState.ExitCode())
+		require.Empty(t, out)
+		require.Contains(t, stderr.String(), "Unknown option `-ui`.")
+	}
 }

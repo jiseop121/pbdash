@@ -80,7 +80,7 @@ func TestAliasCascadeIsOwnedByConfig(t *testing.T) {
 		_, err = tx.ChangeAccount("prod", "root", "ops", "", "")
 		return err
 	}))
-	saved, found, err := NewContextStore(dir).Load()
+	saved, found, err := newContextStore(dir).Load()
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "prod", saved.DBAlias)

@@ -133,10 +133,6 @@ func (m superuserManagerState) remove(dispatcher *Dispatcher) error {
 	return dispatcher.removeSuperuser(m.selectedDB, m.selectedAlias)
 }
 
-func (d *Dispatcher) RunRecordsTUI(ctx context.Context, session pbSession, state RecordsQueryState) error {
-	return d.runRecordsTUI(ctx, session, state)
-}
-
 func (d *Dispatcher) runRecordsTUI(ctx context.Context, session pbSession, state RecordsQueryState) error {
 	return d.navigatorRunner(ctx, navigatorRoute{
 		screen:     screenRecords,

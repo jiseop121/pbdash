@@ -8,7 +8,7 @@ import (
 )
 
 func TestDBStoreAddFindListRemove(t *testing.T) {
-	store := NewDBStore(t.TempDir())
+	store := NewStore(t.TempDir()).Databases()
 
 	if err := store.Add("dev", "http://127.0.0.1:8090"); err != nil {
 		t.Fatalf("add dev: %v", err)
@@ -50,7 +50,7 @@ func TestDBStoreAddFindListRemove(t *testing.T) {
 }
 
 func TestDBStoreValidation(t *testing.T) {
-	store := NewDBStore(t.TempDir())
+	store := NewStore(t.TempDir()).Databases()
 
 	if err := store.Add("", "http://127.0.0.1:8090"); err == nil {
 		t.Fatalf("expected alias validation error")
@@ -70,7 +70,7 @@ func TestDBStoreValidation(t *testing.T) {
 }
 
 func TestDBStoreUpdate(t *testing.T) {
-	store := NewDBStore(t.TempDir())
+	store := NewStore(t.TempDir()).Databases()
 	require.NoError(t, store.Add("dev", "http://127.0.0.1:8090"))
 
 	require.NoError(t, store.Update("dev", "prod", "https://pb.example.com"))

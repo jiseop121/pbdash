@@ -16,8 +16,6 @@ type DB struct {
 
 type DBStore struct{ access }
 
-func NewDBStore(dir string) *DBStore { return &DBStore{access{store: NewStore(dir)}} }
-
 func (s *DBStore) Add(alias, baseURL string) error {
 	if strings.TrimSpace(alias) == "" {
 		return NewValidationError("db alias is required")

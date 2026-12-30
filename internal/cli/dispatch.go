@@ -73,7 +73,6 @@ func (d *Dispatcher) StartupErrors() []error { return d.startupErrs }
 func (d *Dispatcher) SetTerminal(v bool)     { d.isTTY = v }
 func (d *Dispatcher) SetREPLRuntime(v bool)  { d.isREPL = v }
 func (d *Dispatcher) HasTTY() bool           { return d.isTTY }
-func (d *Dispatcher) IsInteractiveTTY() bool { return d.isREPL && d.isTTY }
 func (d *Dispatcher) RunNavigator(ctx context.Context) error {
 	return d.navigatorRunner(ctx, navigatorRoute{})
 }
@@ -112,9 +111,6 @@ func (d *Dispatcher) RunArgs(ctx context.Context, args []string) (output.Result,
 func (d *Dispatcher) run(ctx context.Context, args []string, direct bool) (output.Result, error) {
 	if len(args) == 0 {
 		return output.Result{}, unexpected()
-	}
-	if args[0] == "ui" {
-		return output.Result{}, apperr.Invalid("Web UI is under development.", "")
 	}
 	key := commandKey(args)
 	for _, c := range commands {

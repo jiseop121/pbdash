@@ -11,18 +11,16 @@ import (
 type ExecMode string
 
 const (
-	ModeTUI        ExecMode = "tui"
-	ModeREPL       ExecMode = "repl"
-	ModeOneShot    ExecMode = "one-shot"
-	ModeScript     ExecMode = "script"
-	ModeUIReserved ExecMode = "ui-reserved"
+	ModeTUI     ExecMode = "tui"
+	ModeREPL    ExecMode = "repl"
+	ModeOneShot ExecMode = "one-shot"
+	ModeScript  ExecMode = "script"
 )
 
 type RunConfig struct {
 	Args        []string
 	JSON        bool
 	JSONL       bool
-	UIEnabled   bool
 	REPLEnabled bool
 	CommandText string
 	ScriptPath  string
@@ -63,15 +61,12 @@ func ParseRunConfig(args []string, stdin io.Reader, stdout, stderr io.Writer) (R
 			if cfg.CommandText != "" {
 				return cfg, apperr.Invalid("Only one command may be specified.", "").WithCode("duplicate_option")
 			}
-		case "-ui", "-repl":
-			if (arg == "-ui" && cfg.UIEnabled) || (arg == "-repl" && cfg.REPLEnabled) {
-				return cfg, apperr.Invalid("Duplicate mode option.", "").WithCode("duplicate_option")
-			}
 		}
 		switch arg {
-		case "-ui":
-			cfg.UIEnabled = true
 		case "-repl":
+			if cfg.REPLEnabled {
+				return cfg, apperr.Invalid("Duplicate mode option.", "").WithCode("duplicate_option")
+			}
 			cfg.REPLEnabled = true
 		case "-c":
 			if i+1 >= len(args) {
@@ -107,9 +102,6 @@ func ValidateRunConfig(cfg RunConfig) error {
 	if cfg.CommandText != "" && cfg.ScriptPath != "" {
 		return apperr.Invalid("Cannot use `-c` and script file path together.", "Choose one mode: `pbdash -c \"...\"` or `pbdash <script-file>`")
 	}
-	if cfg.UIEnabled && (cfg.CommandText != "" || cfg.ScriptPath != "" || cfg.REPLEnabled) {
-		return apperr.Invalid("`-ui` cannot be used with `-c`, script, or `-repl` mode.", "Run `pbdash -ui` alone.")
-	}
 	if cfg.REPLEnabled && (cfg.CommandText != "" || cfg.ScriptPath != "") {
 		return apperr.Invalid("`-repl` cannot be used with `-c` or script mode.", "Run `pbdash -repl` alone.")
 	}
@@ -117,9 +109,6 @@ func ValidateRunConfig(cfg RunConfig) error {
 }
 
 func ResolveMode(cfg RunConfig) ExecMode {
-	if cfg.UIEnabled {
-		return ModeUIReserved
-	}
 	if cfg.CommandText != "" || len(cfg.Args) > 0 {
 		return ModeOneShot
 	}

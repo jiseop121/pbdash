@@ -93,7 +93,7 @@ func TestDotIDsStayInsideCollectionPath(t *testing.T) {
 		assert.Equal(t, "/pb/api/collections/%2E/records/%2E%2E", r.URL.EscapedPath())
 		return response(200, `{"title":"ok"}`), nil
 	})
-	_, err := c.GetJSON(t.Context(), testTarget().BaseURL, "tok", BuildRecordEndpoint(".", ".."), nil)
+	_, err := getJSON(t.Context(), c.newSDKClient(testTarget().BaseURL), BuildRecordEndpoint(".", ".."), nil, true)
 	require.NoError(t, err)
 }
 

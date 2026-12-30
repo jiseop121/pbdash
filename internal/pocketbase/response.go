@@ -11,14 +11,6 @@ import (
 	pbclient "github.com/mrchypark/pocketbase-client"
 )
 
-func (c *Client) GetJSON(ctx context.Context, baseURL, token, endpoint string, query map[string]string) (map[string]any, error) {
-	sdk := c.newSDKClient(baseURL)
-	if formatted := formatTokenForAuthorization(token); formatted != "" {
-		sdk.WithToken(formatted)
-	}
-	return getJSON(ctx, sdk, endpoint, query, false)
-}
-
 func getJSON(ctx context.Context, sdk *pbclient.Client, endpoint string, query map[string]string, single bool) (map[string]any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

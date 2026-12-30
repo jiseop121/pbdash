@@ -37,7 +37,6 @@
 - 외부 의존성 수정: `docs/reference/dependencies/overview.md`
 - PocketBase SDK 수정: `docs/reference/dependencies/pocketbase-client.md`
 - CLI 핵심 동작 및 Track 1 구현 기준: `docs/reference/specs/cli-core.md`
-- `-ui` 관련 Track 2 기준: `docs/reference/specs/ui-mode.md`
 - 내부 기획 점검 맥락: `docs/internal/pm-review-checklist.md`
 
 ## 작업 원칙

@@ -18,7 +18,7 @@ func TestCompleteSuggestsDBAndSuperuserAliases(t *testing.T) {
 	if err := d.dbStore.Add("dev", "http://127.0.0.1:8090"); err != nil {
 		t.Fatalf("add db: %v", err)
 	}
-	if err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
+	if _, err := d.suStore.Add("dev", "root", "root@example.com", "pw"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 

@@ -40,7 +40,9 @@ func TestCompletionReloadsMetadataWithoutAKey(t *testing.T) {
 		_, err = d.saveSuperuser(alias, alias+"-user", "user@example.org", "secret")
 		require.NoError(t, err)
 	}
-	require.NoError(t, config.NewContextStore(dir).Save(config.Context{DBAlias: "prod"}))
+	require.NoError(t, d.store.Update(t.Context(), func(tx *config.Tx) error {
+		return tx.Context.Save(config.Context{DBAlias: "prod"})
+	}))
 	require.NoError(t, os.Remove(filepath.Join(dir, "superusers.key")))
 	require.Equal(t, []string{"prod-user"}, d.Complete("api records --superuser "))
 	require.Equal(t, []string{"dev-user"}, d.Complete("api records --db=dev --superuser "))

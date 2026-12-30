@@ -23,7 +23,7 @@ func TestClientAuthenticateFallsBackToLegacyEndpoint(t *testing.T) {
 	defer server.Close()
 
 	c := &Client{httpClient: server.Client()}
-	token, err := c.Authenticate(context.Background(), server.URL, "root@example.com", "pw")
+	token, err := c.authenticate(context.Background(), c.newSDKClient(server.URL), "root@example.com", "pw")
 	if err != nil {
 		t.Fatalf("authenticate: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestClientGetJSONSupportsArrayPayload(t *testing.T) {
 	defer server.Close()
 
 	c := &Client{httpClient: server.Client()}
-	payload, err := c.GetJSON(context.Background(), server.URL, "tok", "/api/collections/posts/records", nil)
+	payload, err := getJSON(context.Background(), c.newSDKClient(server.URL), "/api/collections/posts/records", nil, false)
 	if err != nil {
 		t.Fatalf("get json: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestClientGetJSONReturnsAuthErrorOnUnauthorized(t *testing.T) {
 	defer server.Close()
 
 	c := &Client{httpClient: server.Client()}
-	_, err := c.GetJSON(context.Background(), server.URL, "tok", "/api/collections/posts", nil)
+	_, err := getJSON(context.Background(), c.newSDKClient(server.URL), "/api/collections/posts", nil, true)
 	if err == nil {
 		t.Fatalf("expected auth error")
 	}

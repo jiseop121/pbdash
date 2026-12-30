@@ -55,7 +55,7 @@ func TestCredentialCostIntegration(t *testing.T) {
 			clear(reads)
 			decrypted = 0
 			err = s.Update(t.Context(), func(tx *Tx) error {
-				added, err := tx.SU.AddReturning("db", "new", "new@example.com", "pw")
+				added, err := tx.SU.Add("db", "new", "new@example.com", "pw")
 				require.NoError(t, err)
 				assert.Equal(t, Superuser{DBAlias: "db", Alias: "new", Email: "new@example.com"}, added)
 				return nil

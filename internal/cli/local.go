@@ -162,7 +162,7 @@ func (d *Dispatcher) change(ctx context.Context, path string, o options) (localC
 				if _, err := tx.Select(db, ""); err != nil {
 					return err
 				}
-				result.user, err = tx.SU.AddReturning(db, alias, o["email"], o["password"])
+				result.user, err = tx.SU.Add(db, alias, o["email"], o["password"])
 				result.text = fmt.Sprintf("Saved superuser alias %q for db %q.", alias, db)
 			} else {
 				old = config.Context{DBAlias: db, SuperuserAlias: alias}

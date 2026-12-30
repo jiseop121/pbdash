@@ -14,9 +14,9 @@ import (
 
 func TestSuperuserStoreEncryptsPasswordAtRest(t *testing.T) {
 	dir := t.TempDir()
-	store := NewSuperuserStore(dir)
+	store := NewStore(dir).Accounts()
 
-	if err := store.Add("dev", "root", "root@example.com", "secret-password"); err != nil {
+	if _, err := store.Add("dev", "root", "root@example.com", "secret-password"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -62,8 +62,8 @@ func TestSuperuserStoreMigratesLegacyPlaintextOnWrite(t *testing.T) {
 		t.Fatalf("write legacy superusers.json: %v", err)
 	}
 
-	store := NewSuperuserStore(dir)
-	if err := store.Add("dev", "new", "new@example.com", "new-password"); err != nil {
+	store := NewStore(dir).Accounts()
+	if _, err := store.Add("dev", "new", "new@example.com", "new-password"); err != nil {
 		t.Fatalf("add superuser with legacy file: %v", err)
 	}
 
@@ -86,8 +86,8 @@ func TestSuperuserStoreUsesEnvKeyWithoutPersistingKeyFile(t *testing.T) {
 	t.Setenv("PBDASH_SUPERUSER_KEY_B64", encoded)
 
 	dir := t.TempDir()
-	store := NewSuperuserStore(dir)
-	if err := store.Add("dev", "root", "root@example.com", "pw123456"); err != nil {
+	store := NewStore(dir).Accounts()
+	if _, err := store.Add("dev", "root", "root@example.com", "pw123456"); err != nil {
 		t.Fatalf("add superuser: %v", err)
 	}
 
@@ -109,8 +109,8 @@ func TestSuperuserStoreUsesEnvKeyWithoutPersistingKeyFile(t *testing.T) {
 
 func TestSuperuserStoreRejectsInvalidEnvKey(t *testing.T) {
 	t.Setenv("PBDASH_SUPERUSER_KEY_B64", "invalid")
-	store := NewSuperuserStore(t.TempDir())
-	err := store.Add("dev", "root", "root@example.com", "pw123456")
+	store := NewStore(t.TempDir()).Accounts()
+	_, err := store.Add("dev", "root", "root@example.com", "pw123456")
 	if err == nil {
 		t.Fatalf("expected error for invalid env key")
 	}
@@ -120,10 +120,12 @@ func TestSuperuserStoreRejectsInvalidEnvKey(t *testing.T) {
 }
 
 func TestSuperuserStoreUpdateKeepsExistingPasswordWhenBlank(t *testing.T) {
-	store := NewSuperuserStore(t.TempDir())
-	require.NoError(t, store.Add("dev", "root", "root@example.com", "secret"))
+	store := NewStore(t.TempDir()).Accounts()
+	_, err := store.Add("dev", "root", "root@example.com", "secret")
+	require.NoError(t, err)
 
-	require.NoError(t, store.Update("dev", "root", "admin", "admin@example.com", ""))
+	_, err = store.Update("dev", "root", "admin", "admin@example.com", "")
+	require.NoError(t, err)
 
 	updated, found, err := store.Find("dev", "admin")
 	require.NoError(t, err)
@@ -133,8 +135,9 @@ func TestSuperuserStoreUpdateKeepsExistingPasswordWhenBlank(t *testing.T) {
 }
 
 func TestSuperuserStoreReassignDBAlias(t *testing.T) {
-	store := NewSuperuserStore(t.TempDir())
-	require.NoError(t, store.Add("dev", "root", "root@example.com", "secret"))
+	store := NewStore(t.TempDir()).Accounts()
+	_, err := store.Add("dev", "root", "root@example.com", "secret")
+	require.NoError(t, err)
 
 	require.NoError(t, store.ReassignDBAlias("dev", "prod"))
 
@@ -153,7 +156,7 @@ func TestUnrelatedCorruptCiphertextIntegration(t *testing.T) {
 	data, err := json.Marshal(users)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, data, 0600))
-	s := NewSuperuserStore(dir)
+	s := NewStore(dir).Accounts()
 	good, ok, err := s.Find("db", users[0].Alias)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -162,7 +165,8 @@ func TestUnrelatedCorruptCiphertextIntegration(t *testing.T) {
 	require.Error(t, err)
 	require.Error(t, s.Remove("db", users[0].Alias))
 	require.Error(t, s.RemoveByDB("db"))
-	require.Error(t, s.Update("db", users[1].Alias, "renamed", "a@example.com", "replace"))
+	_, err = s.Update("db", users[1].Alias, "renamed", "a@example.com", "replace")
+	require.Error(t, err)
 	assert.Equal(t, data, fileBytes(t, dir, userFile))
 }
 
@@ -171,7 +175,7 @@ func TestLegacyCredentialIntegration(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, userFile)
 	require.NoError(t, os.WriteFile(path, []byte(`[{"dbAlias":"db","alias":"root","email":"a@example.com","password":" pass " }]`), 0600))
-	s := NewSuperuserStore(dir)
+	s := NewStore(dir).Accounts()
 	users, err := s.List()
 	require.NoError(t, err)
 	require.Len(t, users, 1)
@@ -182,7 +186,8 @@ func TestLegacyCredentialIntegration(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, " pass ", found.Password)
 	require.NoFileExists(t, filepath.Join(dir, keyFile))
-	require.NoError(t, s.Update("db", "root", "other", "a@example.com", ""))
+	_, err = s.Update("db", "root", "other", "a@example.com", "")
+	require.NoError(t, err)
 	found, ok, err = s.Find("db", "other")
 	require.NoError(t, err)
 	require.True(t, ok)
