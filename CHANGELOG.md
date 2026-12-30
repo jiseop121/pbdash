@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.1] - 2026-12-31
+
+### 변경
+- 소스 빌드에 Go 1.27.5 이상이 필요하다. PocketBase SDK를 0.5.0으로 올리고 사용하지 않는 서버 모듈 의존성을 제거했다.
+- 로컬 E2E의 기본 PocketBase 버전을 0.40.6으로 올렸다. 구형 서버 인증과 기존 설정 형식은 유지한다.
+- TUI의 미사용 반환값을 제거하고 행 복사와 열 정렬에 Go 표준 함수를 사용한다.
+- 검증과 배포용 GitHub Actions를 갱신하고 중단된 `release-brew` Make 대상을 제거했다. 태그를 발행하면 Homebrew Formula가 자동으로 갱신된다.
+
+### 수정
+- 빈 레코드 목록에서 Enter를 눌러도 로딩 문구가 남지 않는다.
+
 ## [0.8.0] - 2026-12-31
 
 ### 추가
