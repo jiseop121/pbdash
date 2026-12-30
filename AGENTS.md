@@ -6,7 +6,7 @@
 - 기본 동작은 안전한 조회 중심이며, 명시적 요구가 없는 한 쓰기 동작을 추가하거나 확장하지 않습니다.
 
 ## 기술 스택
-- Go 1.25+
+- Go 1.25.4+
 - 진입점: `cmd/pbdash/main.go`
 - 주요 패키지
   - `internal/app`: 앱 실행, 설정, 종료 코드
@@ -18,25 +18,26 @@
 ## 문서 인덱스
 - 문서 루트는 `docs/`입니다.
 - `docs/memory.md`: 프로젝트 전역 작업 메모리 (현재 상태, 불변 규칙, 문서 탐색 요약)
-- `docs/reference/`: 재사용 가능한 참조 문서 (개발 절차, 의존성 가이드, 구현 명세)
+- `docs/specs/`에서 도구의 목적, 설정, CLI, 자동화, 설계를 설명합니다.
+- `docs/development/`에서 개발, 의존성, 릴리스 절차를 설명합니다.
 - `docs/tasks/`: 작업별 작업 공간 (`yyyy/mm-dd/<task-slug>/`)
 - `docs/internal`는 내부 협업용 문서입니다. Git 추적 대상이 아니므로, 내부 문서에만 의존하는 공개 규칙을 만들지 않습니다.
 
 ## 문서 탐색 규칙
-- 개발 환경, 테스트, 실행 방법이 필요하면 먼저 `docs/reference/development/setup.md`를 봅니다.
-- 외부 라이브러리 사용 이유나 수정 영향 범위를 확인할 때는 `docs/reference/dependencies/overview.md`를 먼저 봅니다.
-- PocketBase SDK 동작을 수정하거나 인증/조회 흐름을 건드릴 때는 `docs/reference/dependencies/pocketbase-client.md`를 우선 확인합니다.
-- CLI/TUI/UI 동작 기준이나 구현 범위를 확인할 때는 `docs/reference/specs/` 아래 문서를 먼저 봅니다.
+- 개발 환경, 테스트, 실행 방법이 필요하면 먼저 `docs/development/development-guide.md`를 봅니다.
+- 외부 라이브러리 사용 이유나 수정 영향 범위를 확인할 때는 `docs/development/dependencies/README.md`를 먼저 봅니다.
+- PocketBase SDK 동작을 수정하거나 인증/조회 흐름을 건드릴 때는 `docs/development/dependencies/pocketbase-client.md`를 우선 확인합니다.
+- CLI/TUI 동작 기준이나 구현 범위를 확인할 때는 `docs/specs/` 아래 문서를 먼저 봅니다.
 - 내부 체크리스트나 기획 전달 메모가 필요할 때만 `docs/internal`을 참고합니다.
 - 문서와 코드가 충돌하면, 실제 구현과 테스트를 우선 확인한 뒤 필요한 문서를 함께 갱신합니다.
-- 새 참조 문서를 추가할 때는 `docs/reference/` 아래 적절한 하위 디렉터리에 둡니다.
+- 새 참조 문서를 추가할 때는 `docs/specs/` 또는 `docs/development/` 아래 적절한 하위 디렉터리에 둡니다.
 
 ## 작업별 추천 문서
-- 릴리스, 버전 정책, brew 배포 작업: 이 문서의 릴리스 섹션과 `docs/reference/development/release.md`를 먼저 확인합니다.
-- 로컬 개발, 테스트, E2E 검증: `docs/reference/development/setup.md`
-- 외부 의존성 수정: `docs/reference/dependencies/overview.md`
-- PocketBase SDK 수정: `docs/reference/dependencies/pocketbase-client.md`
-- CLI 핵심 동작 및 Track 1 구현 기준: `docs/reference/specs/cli-core.md`
+- 릴리스, 버전 정책, brew 배포 작업: 이 문서의 릴리스 섹션과 `docs/development/release-guide.md`를 먼저 확인합니다.
+- 로컬 개발, 테스트, E2E 검증: `docs/development/development-guide.md`
+- 외부 의존성 수정: `docs/development/dependencies/README.md`
+- PocketBase SDK 수정: `docs/development/dependencies/pocketbase-client.md`
+- CLI 사용법과 실행 계약: `docs/specs/cli-core-implementation-spec.md`
 - 내부 기획 점검 맥락: `docs/internal/pm-review-checklist.md`
 
 ## 작업 원칙
@@ -127,17 +128,20 @@
 - 아티팩트 이름은 항상 아래 형식을 유지합니다.
   - `pbdash-v<x.y.z>-darwin-arm64.tar.gz`
   - `pbdash-v<x.y.z>-darwin-amd64.tar.gz`
+  - `pbdash-v<x.y.z>-linux-arm64.tar.gz`
+  - `pbdash-v<x.y.z>-linux-amd64.tar.gz`
+  - `pbdash-v<x.y.z>-checksums.txt`
 - Formula 이름과 바이너리 이름은 모두 `pbdash`를 유지합니다.
 - 빌드 대상 엔트리포인트는 항상 `./cmd/pbdash` 입니다.
 
 ## 릴리스 순서
-1. `AGENTS.md` 릴리스 섹션과 `docs/reference/development/release.md` 를 먼저 확인합니다.
+1. `AGENTS.md` 릴리스 섹션과 `docs/development/release-guide.md` 를 먼저 확인합니다.
 2. CHANGELOG에 해당 버전 항목을 작성하고 커밋합니다.
 3. 워킹 트리가 clean 상태인지 확인합니다.
 4. `make release-check VERSION=x.y.z` 로 사전 검증합니다.
 5. `make release-tag VERSION=x.y.z` 를 실행합니다.
 6. GitHub Actions 완료 확인 (tests → build → formula 커밋 순으로 진행됩니다).
-7. GitHub Release에 darwin 아티팩트 2개 확인.
+7. GitHub Release에 darwin과 linux 압축 파일 4개 및 체크섬 확인.
 8. `jiseop121/homebrew-pbdash` 레포에 `Formula/pbdash.rb` 커밋 확인.
 
 ## 금지사항

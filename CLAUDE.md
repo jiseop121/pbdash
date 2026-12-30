@@ -5,7 +5,7 @@
 릴리스 관련 작업을 시작하기 전에 반드시 아래 순서로 확인한다.
 
 1. `AGENTS.md` 의 릴리스 섹션 확인
-2. `docs/reference/development/release.md` 확인
+2. `docs/development/release-guide.md` 확인
 
 ### 릴리스 실행 순서
 
